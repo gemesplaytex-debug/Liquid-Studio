@@ -1,0 +1,218 @@
+import React, { useRef } from 'react';
+import {
+  Code2,
+  Download,
+  Film,
+  FolderOpen,
+  Globe,
+  MousePointerClick,
+  Redo2,
+  Save,
+  Sparkles,
+  Undo2,
+  Wand2,
+} from 'lucide-react';
+import { CANVAS_PRESETS, SceneState } from '../types';
+import { SCENE_PRESETS } from '../engine/presets';
+
+interface TopBarProps {
+  scene: SceneState;
+  mode: 'editor' | 'site-builder';
+  canUndo: boolean;
+  canRedo: boolean;
+  isExportingVideo: boolean;
+  exportProgress: number;
+  previewMode: boolean;
+  savedLabel: string;
+  onChangeMode: (m: 'editor' | 'site-builder') => void;
+  onTogglePreviewMode: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  onSaveProject: () => void;
+  onLoadProjectFile: (jsonText: string) => void;
+  onLoadPreset: (presetId: string) => void;
+  onChangeCanvasSize: (w: number, h: number) => void;
+  onExportPNG: () => void;
+  onExportVideo: () => void;
+  onOpenCodeExport: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  scene,
+  mode,
+  canUndo,
+  canRedo,
+  isExportingVideo,
+  exportProgress,
+  previewMode,
+  savedLabel,
+  onChangeMode,
+  onTogglePreviewMode,
+  onUndo,
+  onRedo,
+  onSaveProject,
+  onLoadProjectFile,
+  onLoadPreset,
+  onChangeCanvasSize,
+  onExportPNG,
+  onExportVideo,
+  onOpenCodeExport,
+}) => {
+  const currentPresetKey = `${scene.width}x${scene.height}`;
+  const loadProjInput = useRef<HTMLInputElement>(null);
+
+  return (
+    <header className="topbar">
+      <div className="topbar-group">
+        <div className="brand">
+          <div className="brand-badge">
+            <Sparkles size={14} />
+          </div>
+          <span>Liquid Studio</span>
+        </div>
+
+        <div className="divider-v" />
+
+        {/* Mode Switcher: Motion Editor vs Dedicated Site Builder */}
+        <div className="seg-control" style={{ width: 214 }}>
+          <button
+            className={`seg-btn ${mode === 'editor' ? 'active' : ''}`}
+            onClick={() => onChangeMode('editor')}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+          >
+            <Wand2 size={11} />
+            <span>Редактор</span>
+          </button>
+          <button
+            className={`seg-btn ${mode === 'site-builder' ? 'active' : ''}`}
+            onClick={() => onChangeMode('site-builder')}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
+          >
+            <Globe size={11} />
+            <span>Билдер сайтов</span>
+          </button>
+        </div>
+
+        <div className="divider-v" />
+
+        <button className="btn btn-icon" onClick={onUndo} disabled={!canUndo} title="Отменить (Ctrl+Z)">
+          <Undo2 size={14} />
+        </button>
+        <button className="btn btn-icon" onClick={onRedo} disabled={!canRedo} title="Повторить (Ctrl+Y)">
+          <Redo2 size={14} />
+        </button>
+
+        <button
+          className="btn btn-icon"
+          onClick={onSaveProject}
+          title="Сохранить проект (.liquid.json)"
+        >
+          <Save size={14} />
+        </button>
+        <button
+          className="btn btn-icon"
+          onClick={() => loadProjInput.current?.click()}
+          title="Открыть проект (.liquid.json)"
+        >
+          <FolderOpen size={14} />
+        </button>
+        <input
+          ref={loadProjInput}
+          type="file"
+          accept=".json,.liquid.json"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = () => {
+              if (typeof r.result === 'string') onLoadProjectFile(r.result);
+            };
+            r.readAsText(f);
+            e.target.value = '';
+          }}
+        />
+
+        <div className="divider-v" />
+
+        <select
+          className="select"
+          value=""
+          onChange={(e) => {
+            if (e.target.value) onLoadPreset(e.target.value);
+          }}
+          title="Загрузить готовую заготовку / шаблон"
+        >
+          <option value="" disabled>
+            Заготовки...
+          </option>
+          {SCENE_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="select"
+          style={{ maxWidth: 148 }}
+          value={currentPresetKey}
+          onChange={(e) => {
+            const [w, h] = e.target.value.split('x').map(Number);
+            if (w && h) onChangeCanvasSize(w, h);
+          }}
+          title="Размер холста"
+        >
+          {CANVAS_PRESETS.map((c) => (
+            <option key={c.id} value={`${c.width}x${c.height}`}>
+              {c.label}
+            </option>
+          ))}
+        </select>
+
+        {savedLabel && (
+          <span style={{ fontSize: 10, color: 'var(--text-muted)', marginLeft: 4 }}>
+            {savedLabel}
+          </span>
+        )}
+      </div>
+
+      <div className="topbar-group">
+        <button
+          className={`btn ${previewMode ? 'btn-primary' : ''}`}
+          onClick={onTogglePreviewMode}
+          title="Проверить клики, 3D Tilt, наведение и перетаскивание как на сайте"
+        >
+          {previewMode ? <Globe size={13} /> : <MousePointerClick size={13} />}
+          <span>{previewMode ? 'Сайт: ВКЛ' : 'Тест сайта'}</span>
+        </button>
+
+        <div className="divider-v" />
+
+        <button className="btn" onClick={onExportPNG} title="Сохранить кадр в PNG">
+          <Download size={13} />
+          <span>PNG</span>
+        </button>
+        <button
+          className="btn btn-accent-soft"
+          onClick={onExportVideo}
+          disabled={isExportingVideo}
+          title={`Рендер H.264 MP4 (${scene.fps} FPS, ${scene.duration}s)`}
+        >
+          <Film size={13} />
+          <span>
+            {isExportingVideo ? `MP4 ${exportProgress}%` : `MP4 (${scene.fps}fps)`}
+          </span>
+        </button>
+        <button
+          className="btn btn-primary"
+          onClick={onOpenCodeExport}
+          title="Собрать сайт: HTML / React / ZIP"
+        >
+          <Code2 size={13} />
+          <span>Собрать сайт</span>
+        </button>
+      </div>
+    </header>
+  );
+};
