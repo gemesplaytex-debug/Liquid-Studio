@@ -3,6 +3,7 @@ import { ZoomIn, ZoomOut, Maximize2, Plus, X } from 'lucide-react';
 import { Layer, ScenePage, SceneState } from '../types';
 import { evaluateSceneLayers, getLayerCenterPx } from '../engine/easing';
 import { useLang } from '../i18n';
+import { ViewportBgStyle } from './SettingsModal';
 
 interface CanvasViewportProps {
   scene: SceneState;
@@ -11,6 +12,9 @@ interface CanvasViewportProps {
   previewMode: boolean;
   pages: ScenePage[];
   activePageId: string;
+  viewportBg: ViewportBgStyle;
+  snapping: boolean;
+  showOutOfBounds: boolean;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
   onSelect: (id: string | null) => void;
   onStartEdit: () => void;
@@ -65,6 +69,9 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   previewMode,
   pages,
   activePageId,
+  viewportBg,
+  snapping,
+  showOutOfBounds,
   canvasRef,
   onSelect,
   onStartEdit,
@@ -187,13 +194,13 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
         let nx = drag.origX + dxNorm;
         let ny = drag.origY + dyNorm;
 
-        if (Math.abs(nx - 0.5) < 0.012) {
+        if (snapping && Math.abs(nx - 0.5) < 0.012) {
           nx = 0.5;
           setSnapX(true);
         } else {
           setSnapX(false);
         }
-        if (Math.abs(ny - 0.5) < 0.012) {
+        if (snapping && Math.abs(ny - 0.5) < 0.012) {
           ny = 0.5;
           setSnapY(true);
         } else {
@@ -248,7 +255,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
     };
-  }, [drag, displayW, displayH, scale, onUpdateLayerTransform, onUpdateCustomPoints]);
+  }, [drag, displayW, displayH, scale, snapping, onUpdateLayerTransform, onUpdateCustomPoints]);
 
   const startResize = (e: React.MouseEvent, corner: 'nw' | 'ne' | 'sw' | 'se') => {
     e.stopPropagation();
@@ -308,9 +315,21 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     ? getLayerCenterPx(selectedLayer, scene.width, scene.height)
     : null;
 
+  const viewportStyle: React.CSSProperties | undefined =
+    viewportBg === 'solid'
+      ? { backgroundImage: 'none' }
+      : viewportBg === 'grid'
+        ? {
+            backgroundImage:
+              'linear-gradient(rgba(255,255,255,0.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.035) 1px, transparent 1px)',
+            backgroundSize: '24px 24px',
+          }
+        : undefined;
+
   return (
     <main
       className="viewport"
+      style={viewportStyle}
       ref={viewportRef}
       onMouseDown={(e) => {
         handleStageMouseDown(e);
@@ -376,6 +395,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
 
         {/* Faint dashed outline for objects positioned outside the canvas so you can always see & grab them */}
         {!previewMode &&
+          showOutOfBounds &&
           evaluatedLayers.map((l) => {
             if (!l.visible || l.id === selectedId) return null;
             const outOfBounds = l.x < 0.02 || l.x > 0.98 || l.y < 0.02 || l.y > 0.98;

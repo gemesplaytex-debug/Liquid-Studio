@@ -42,8 +42,22 @@ import { CanvasViewport } from './components/CanvasViewport';
 import { RightInspector } from './components/RightInspector';
 import { Timeline } from './components/Timeline';
 import { ExportModal } from './components/ExportModal';
+import { AppSettings, DEFAULT_APP_SETTINGS, SettingsModal } from './components/SettingsModal';
 
 const AUTOSAVE_KEY = 'liquid_studio_v4_autosave';
+const SETTINGS_KEY = 'liquid_studio_settings_v1';
+
+function loadAppSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) {
+      return { ...DEFAULT_APP_SETTINGS, ...(JSON.parse(raw) as Partial<AppSettings>) };
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_APP_SETTINGS };
+}
 const GROUP_COLORS = ['#6366f1', '#38bdf8', '#ec4899', '#10b981', '#f59e0b', '#a855f7'];
 
 const ANIMATABLE_KEYS = new Set<string>([
@@ -176,6 +190,8 @@ export const App: React.FC = () => {
   const [isExportingVideo, setIsExportingVideo] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [settings, setSettings] = useState<AppSettings>(loadAppSettings);
   const [savedLabel, setSavedLabel] = useState('');
   const [audioTrack, setAudioTrack] = useState<AudioTrackData | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -189,6 +205,8 @@ export const App: React.FC = () => {
   const isPlayingRef = useRef(isPlaying);
   const autoKeyRef = useRef(autoKey);
   const previewModeRef = useRef(previewMode);
+  const previewScaleRef = useRef<number>(settings.previewScale);
+  previewScaleRef.current = settings.previewScale;
 
   const previewPhysRef = useRef<Record<string, PreviewLayerPhysics>>({});
   const previewPointerRef = useRef({ x: 0.5, y: 0.5, active: false });
@@ -227,6 +245,7 @@ export const App: React.FC = () => {
 
   // Debounced autosave to localStorage
   useEffect(() => {
+    if (!settings.autoSave) return;
     const timer = setTimeout(() => {
       try {
         const serialized = JSON.stringify(scene);
@@ -240,7 +259,38 @@ export const App: React.FC = () => {
       }
     }, 1200);
     return () => clearTimeout(timer);
-  }, [scene]);
+  }, [scene, settings.autoSave]);
+
+  const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }, []);
+
+  const handleResetProject = useCallback(() => {
+    try {
+      localStorage.removeItem(AUTOSAVE_KEY);
+    } catch {
+      // ignore
+    }
+    const fresh = normalizeScene(SCENE_PRESETS[0].create());
+    previewPhysRef.current = {};
+    rangeEndRef.current = null;
+    setPast([]);
+    setFuture([]);
+    setScene(fresh);
+    setPreviewPageId(fresh.activePageId);
+    setSelectedId(fresh.layers.find((l) => l.type === 'shape')?.id ?? fresh.layers[0]?.id ?? null);
+    timeRef.current = 0;
+    setCurrentTime(0);
+    setIsPlaying(true);
+  }, []);
 
   // Sync audio playback with isPlaying
   useEffect(() => {
@@ -313,9 +363,9 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!isExportingVideo && !isPlaying && !previewMode) {
-      renderNow(scene, currentTime, 1);
+      renderNow(scene, currentTime, settings.previewScale);
     }
-  }, [scene, currentTime, isPlaying, previewMode, isExportingVideo, renderNow]);
+  }, [scene, currentTime, isPlaying, previewMode, isExportingVideo, settings.previewScale, renderNow]);
 
   useEffect(() => {
     if ((!isPlaying && !previewMode) || isExportingVideo) return;
@@ -411,7 +461,7 @@ export const App: React.FC = () => {
         }
       }
 
-      renderNow(curScene, Math.max(0, timeRef.current), 1, overrides);
+      renderNow(curScene, Math.max(0, timeRef.current), previewScaleRef.current, overrides);
       rafId = requestAnimationFrame(tick);
     };
 
@@ -1374,6 +1424,7 @@ export const App: React.FC = () => {
           syncActivePageSnapshot();
           setShowExportModal(true);
         }}
+        onOpenSettings={() => setShowSettingsModal(true)}
       />
 
       {mode === 'site-builder' ? (
@@ -1453,6 +1504,9 @@ export const App: React.FC = () => {
         previewMode={previewMode}
         pages={scene.pages ?? []}
         activePageId={previewMode ? previewPageId : scene.activePageId}
+        viewportBg={settings.viewportBg}
+        snapping={settings.snapping}
+        showOutOfBounds={settings.showOutOfBounds}
         canvasRef={canvasRef}
         onSelect={setSelectedId}
         onStartEdit={() => setIsPlaying(false)}
@@ -1528,6 +1582,15 @@ export const App: React.FC = () => {
           scene={scene}
           onUpdateSiteConfig={handleUpdateSiteConfig}
           onClose={() => setShowExportModal(false)}
+        />
+      )}
+
+      {showSettingsModal && (
+        <SettingsModal
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          onResetProject={handleResetProject}
+          onClose={() => setShowSettingsModal(false)}
         />
       )}
     </div>

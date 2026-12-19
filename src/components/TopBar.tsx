@@ -8,6 +8,7 @@ import {
   MousePointerClick,
   Redo2,
   Save,
+  Settings,
   Sparkles,
   Undo2,
   Wand2,
@@ -36,6 +37,7 @@ interface TopBarProps {
   onExportPNG: () => void;
   onExportVideo: () => void;
   onOpenCodeExport: () => void;
+  onOpenSettings: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -58,6 +60,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onExportPNG,
   onExportVideo,
   onOpenCodeExport,
+  onOpenSettings,
 }) => {
   const currentPresetKey = `${scene.width}x${scene.height}`;
   const loadProjInput = useRef<HTMLInputElement>(null);
@@ -180,6 +183,14 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
 
       <div className="topbar-group">
+        <button
+          className="btn btn-icon"
+          onClick={onOpenSettings}
+          title={t('Настройки (Язык, Рендер, Клавиши)', 'Settings (Language, Render, Shortcuts)')}
+        >
+          <Settings size={14} />
+        </button>
+
         <button
           className="btn btn-sm"
           onClick={toggleLang}

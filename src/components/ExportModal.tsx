@@ -95,7 +95,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="modal-body">
           <div className="grid-2">
             <div className="prop-row" style={{ marginBottom: 0 }}>
-              <span className="prop-label">Заголовок вкладки (Title)</span>
+              <span className="prop-label">{t('Заголовок вкладки (Title)', 'Page Title')}</span>
               <input
                 className="input"
                 value={config.title}
@@ -103,19 +103,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               />
             </div>
             <div className="prop-row" style={{ marginBottom: 0 }}>
-              <span className="prop-label">Заполнение экрана</span>
+              <span className="prop-label">{t('Заполнение экрана', 'Viewport Fit')}</span>
               <div className="seg-control">
                 <button
                   className={`seg-btn ${config.fitMode === 'cover' ? 'active' : ''}`}
                   onClick={() => onUpdateSiteConfig({ fitMode: 'cover' })}
                 >
-                  Весь экран (Cover)
+                  {t('Весь экран (Cover)', 'Cover')}
                 </button>
                 <button
                   className={`seg-btn ${config.fitMode === 'contain' ? 'active' : ''}`}
                   onClick={() => onUpdateSiteConfig({ fitMode: 'contain' })}
                 >
-                  Целиком (Contain)
+                  {t('Целиком (Contain)', 'Contain')}
                 </button>
               </div>
             </div>
@@ -190,13 +190,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
             <button className="btn btn-accent-soft" onClick={handleOpenLiveTab}>
               <ExternalLink size={14} />
-              <span>Открыть сайт в новой вкладке</span>
+              <span>{t('Открыть сайт в новой вкладке', 'Open Live Preview Tab')}</span>
             </button>
 
             <div style={{ display: 'flex', gap: 6 }}>
               <button className="btn" onClick={handleCopy}>
                 {copied ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copied ? 'Скопировано' : 'Копировать'}</span>
+                <span>{copied ? t('Скопировано', 'Copied') : t('Копировать', 'Copy')}</span>
               </button>
               <button className="btn" onClick={handleDownloadFile}>
                 {tab === 'html' ? <Download size={14} /> : <Code2 size={14} />}
@@ -206,10 +206,10 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                 className="btn btn-primary"
                 onClick={handleDownloadZip}
                 disabled={zipping}
-                title="Скачать архив: index.html + LiquidScene.tsx + project.liquid.json + README.md"
+                title="index.html + LiquidScene.tsx + project.liquid.json + README.md"
               >
                 <Archive size={14} />
-                <span>{zipping ? 'Архивация...' : 'Скачать ZIP сайта'}</span>
+                <span>{zipping ? t('Архивация...', 'Zipping...') : t('Скачать ZIP сайта', 'Download ZIP')}</span>
               </button>
             </div>
           </div>

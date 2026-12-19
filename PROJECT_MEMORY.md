@@ -16,6 +16,8 @@
 - `src/engine/audioEngine.ts` — Web Audio API, waveform, Beat Markers, FFT bass energy, `getAudioBuffer()` для MP4
 - `src/engine/exporter.ts` — H.264 + AAC MP4 (`mp4-muxer`), standalone `index.html`, React `.tsx`, ZIP
 - `src/components/CanvasViewport.tsx` — холст, gizmo, `.pages-bar`, перетаскиваемые вершины `custom-poly`
+- `src/components/SettingsModal.tsx` — окно настроек (⚙): язык `EN / RU`, качество превью (`50% / 75% / 100%`), фон холста (`Dot Grid / Grid / Solid`), магнит к центру, контуры вне холста, автосохранение + сброс проекта, горячие клавиши и WebGL2/WebCodecs статус
+- `src/i18n.tsx` — двуязычная локализация `EN / RU` с автоопределением языка браузера и кнопкой переключения в TopBar
 - `src/components/RightInspector.tsx` — вкладочный Pro Studio инспектор (`Дизайн | Анимация | Сайт`, `Фон & Эффекты | Камера`)
 - `src/styles.css` — плоский тёмно-графитовый Pro Studio UI (`#0c0d10` / `#141519` / `#1c1e24`, `#3b82f6`)
 

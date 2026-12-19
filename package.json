@@ -1,6 +1,6 @@
 {
   "name": "liquid-studio",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "type": "module",
   "main": "electron/main.cjs",
   "description": "WebGL2 Motion Design, Liquid Glass & Interactive Website Builder",

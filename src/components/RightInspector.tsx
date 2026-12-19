@@ -152,7 +152,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 }) => {
   const [layerTab, setLayerTab] = useState<'design' | 'motion' | 'site'>('design');
   const [sceneTab, setSceneTab] = useState<'bg' | 'camera'>('bg');
-  const { t } = useLang();
+  const { lang, t } = useLang();
   const bgImgInput = useRef<HTMLInputElement>(null);
   const bgVidInput = useRef<HTMLInputElement>(null);
   const maskImgInput = useRef<HTMLInputElement>(null);
@@ -783,13 +783,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             const t = ev as TextLayer;
             return (
               <div className="panel-section">
-                <div className="section-title"><span>Типографика</span></div>
+                <div className="section-title"><span>{lang === 'en' ? 'Typography' : 'Типографика'}</span></div>
                 <div className="prop-row">
                   <textarea className="textarea" value={t.text} onChange={(e) => onUpdateLayer(t.id, { text: e.target.value })} />
                 </div>
                 <div className="prop-row">
                   <div className="seg-control">
-                    {([['solid', 'Обычный'], ['liquid-glass', 'Стекло'], ['frosted', 'Блюр']] as Array<[TextMaterialKind, string]>).map(([m, label]) => (
+                    {([['solid', lang === 'en' ? 'Solid' : 'Обычный'], ['liquid-glass', lang === 'en' ? 'Glass' : 'Стекло'], ['frosted', lang === 'en' ? 'Blur' : 'Блюр']] as Array<[TextMaterialKind, string]>).map(([m, label]) => (
                       <button key={m} className={`seg-btn ${t.material === m ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { material: m })}>{label}</button>
                     ))}
                   </div>
@@ -797,8 +797,8 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 {t.material === 'solid' && (
                   <div className="prop-row">
                     <div className="seg-control">
-                      <button className={`seg-btn ${t.layerOrder === 'below' ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { layerOrder: 'below' })}>Под стеклом</button>
-                      <button className={`seg-btn ${t.layerOrder === 'above' ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { layerOrder: 'above' })}>Поверх стекла</button>
+                      <button className={`seg-btn ${t.layerOrder === 'below' ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { layerOrder: 'below' })}>{lang === 'en' ? 'Under Glass' : 'Под стеклом'}</button>
+                      <button className={`seg-btn ${t.layerOrder === 'above' ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { layerOrder: 'above' })}>{lang === 'en' ? 'Above Glass' : 'Поверх стекла'}</button>
                     </div>
                   </div>
                 )}
@@ -890,7 +890,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           {/* 3D TILT */}
           <div className="panel-section">
             <div className="section-title">
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Box size={11} /> 3D Перспектива</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Box size={11} /> {t('3D Перспектива', '3D Perspective')}</span>
             </div>
             <SliderProp label="3D Наклон X" value={ev.tiltX ?? 0} min={-45} max={45} unit="°" kfActive={hasKfAtNow('tiltX')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'tiltX', ev.tiltX ?? 0)} onChange={(v) => setNum('tiltX', v)} />
             <SliderProp label="3D Наклон Y" value={ev.tiltY ?? 0} min={-45} max={45} unit="°" kfActive={hasKfAtNow('tiltY')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'tiltY', ev.tiltY ?? 0)} onChange={(v) => setNum('tiltY', v)} />
@@ -904,28 +904,28 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         <>
           <div className="panel-section">
             <div className="section-title">
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Clock size={11} /> Появление / Удаление</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Clock size={11} /> {t('Появление / Удаление', 'In / Out Transitions')}</span>
             </div>
             <div className="grid-2" style={{ marginBottom: 8 }}>
               <button className="btn btn-sm btn-accent-soft" onClick={() => onUpdateLayer(selectedLayer.id, { inTime: +currentTime.toFixed(2) })}>
-                In здесь ({currentTime.toFixed(1)}s)
+                {t('In здесь', 'Set In')} ({currentTime.toFixed(1)}s)
               </button>
               <button className="btn btn-sm btn-danger" onClick={() => onUpdateLayer(selectedLayer.id, { outTime: Math.max(selectedLayer.inTime + 0.1, +currentTime.toFixed(2)) })}>
-                Out здесь ({currentTime.toFixed(1)}s)
+                {t('Out здесь', 'Set Out')} ({currentTime.toFixed(1)}s)
               </button>
             </div>
             <div className="grid-2" style={{ marginBottom: 8 }}>
               <div className="prop-row" style={{ marginBottom: 0 }}>
-                <span className="prop-label">Старт (сек)</span>
+                <span className="prop-label">{t('Старт (сек)', 'Start (s)')}</span>
                 <input type="number" className="input" style={{ width: '100%', fontFamily: 'var(--font-mono)' }} min={0} max={scene.duration} step={0.1} value={selectedLayer.inTime} onChange={(e) => onUpdateLayer(selectedLayer.id, { inTime: Math.max(0, parseFloat(e.target.value) || 0) })} />
               </div>
               <div className="prop-row" style={{ marginBottom: 0 }}>
-                <span className="prop-label">Конец (сек)</span>
+                <span className="prop-label">{t('Конец (сек)', 'End (s)')}</span>
                 <input type="number" className="input" style={{ width: '100%', fontFamily: 'var(--font-mono)' }} min={0} max={scene.duration} step={0.1} value={selectedLayer.outTime ?? scene.duration} onChange={(e) => { const v = Math.max(selectedLayer.inTime + 0.1, parseFloat(e.target.value) || scene.duration); onUpdateLayer(selectedLayer.id, { outTime: v >= scene.duration ? null : v }); }} />
               </div>
             </div>
             <div className="prop-row">
-              <span className="prop-label">Вход</span>
+              <span className="prop-label">{t('Вход', 'Enter')}</span>
               <select className="select" value={selectedLayer.enterAnim} onChange={(e) => onUpdateLayer(selectedLayer.id, { enterAnim: e.target.value as EnterExitAnim })}>
                 {ANIM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
@@ -934,7 +934,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
               <SliderProp label="Длительность входа" value={selectedLayer.enterDuration} min={0.1} max={2.5} step={0.05} unit="s" onChange={(v) => onUpdateLayer(selectedLayer.id, { enterDuration: v })} />
             )}
             <div className="prop-row">
-              <span className="prop-label">Выход</span>
+              <span className="prop-label">{t('Выход', 'Exit')}</span>
               <select className="select" value={selectedLayer.exitAnim} onChange={(e) => onUpdateLayer(selectedLayer.id, { exitAnim: e.target.value as EnterExitAnim })}>
                 {ANIM_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
               </select>
@@ -946,7 +946,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 
           <div className="panel-section">
             <div className="section-title">
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Music size={11} /> Аудиореактивность (FFT)</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Music size={11} /> {t('Аудиореактивность (FFT)', 'Audio Reactivity (FFT)')}</span>
             </div>
             <SliderProp label="Бас → Пульсация размера" value={selectedLayer.audioScale ?? 0} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(selectedLayer.id, { audioScale: v })} />
             <SliderProp label="Бас → Вспышка Glow" value={selectedLayer.audioGlow ?? 0} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(selectedLayer.id, { audioGlow: v })} />
@@ -960,31 +960,31 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         <>
           <div className="panel-section">
             <div className="section-title">
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Link2 size={11} /> Привязка (Parent)</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Link2 size={11} /> {t('Привязка (Parent)', 'Parenting')}</span>
             </div>
             <div className="prop-row">
               <select className="select" value={selectedLayer.parentId ?? ''} onChange={(e) => onUpdateLayer(selectedLayer.id, { parentId: e.target.value || null })}>
-                <option value="">Не привязан (свободный)</option>
-                {otherLayers.map((ol) => <option key={ol.id} value={ol.id}>Привязан к: {ol.name}</option>)}
+                <option value="">{t('Не привязан (свободный)', 'None (Unparented)')}</option>
+                {otherLayers.map((ol) => <option key={ol.id} value={ol.id}>{t('Привязан к:', 'Parent:')} {ol.name}</option>)}
               </select>
             </div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
               <input type="checkbox" checked={!!selectedLayer.hiddenInitially} onChange={(e) => onUpdateLayer(selectedLayer.id, { hiddenInitially: e.target.checked })} />
-              <span className="prop-label">Скрыт изначально (появится по кнопке)</span>
+              <span className="prop-label">{t('Скрыт изначально (появится по кнопке)', 'Hidden initially (reveal via trigger)')}</span>
             </label>
           </div>
 
           <div className="panel-section">
             <div className="section-title">
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Zap size={11} /> Триггер & Цепочка</span>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Zap size={11} /> {t('Триггер & Цепочка', 'Trigger & Actions')}</span>
             </div>
             <div className="prop-row">
               <select className="select" value={ia.trigger} onChange={(e) => patchInteraction({ trigger: e.target.value as InteractionTrigger })}>
-                <option value="none">Нет</option>
-                <option value="click">По клику (onClick)</option>
-                <option value="hover">При наведении (onHover)</option>
-                <option value="drag">Перетаскивать мышкой (Drag)</option>
-                <option value="cursor-follow">Магнит к курсору</option>
+                <option value="none">{t('Нет', 'None')}</option>
+                <option value="click">{t('По клику (onClick)', 'On Click')}</option>
+                <option value="hover">{t('При наведении (onHover)', 'On Hover')}</option>
+                <option value="drag">{t('Перетаскивать мышкой (Drag)', 'Draggable (Drag)')}</option>
+                <option value="cursor-follow">{t('Магнит к курсору', 'Follow Cursor')}</option>
               </select>
             </div>
 
