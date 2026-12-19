@@ -33,3 +33,10 @@ jobs:
         with:
           name: liquid-studio-windows-exe
           path: release/*.exe
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/Liquid-Studio.exe
+          generate_release_notes: true
