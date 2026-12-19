@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { CANVAS_PRESETS, SceneState } from '../types';
 import { SCENE_PRESETS } from '../engine/presets';
+import { useLang } from '../i18n';
 
 interface TopBarProps {
   scene: SceneState;
@@ -60,6 +61,7 @@ export const TopBar: React.FC<TopBarProps> = ({
 }) => {
   const currentPresetKey = `${scene.width}x${scene.height}`;
   const loadProjInput = useRef<HTMLInputElement>(null);
+  const { lang, toggleLang, t } = useLang();
 
   return (
     <header className="topbar">
@@ -81,7 +83,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
             <Wand2 size={11} />
-            <span>Редактор</span>
+            <span>{t('Редактор', 'Editor')}</span>
           </button>
           <button
             className={`seg-btn ${mode === 'site-builder' ? 'active' : ''}`}
@@ -89,7 +91,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}
           >
             <Globe size={11} />
-            <span>Билдер сайтов</span>
+            <span>{t('Билдер сайтов', 'Site Builder')}</span>
           </button>
         </div>
 
@@ -144,7 +146,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           title="Загрузить готовую заготовку / шаблон"
         >
           <option value="" disabled>
-            Заготовки...
+            {t('Заготовки...', 'Presets...')}
           </option>
           {SCENE_PRESETS.map((p) => (
             <option key={p.id} value={p.id}>
@@ -179,17 +181,26 @@ export const TopBar: React.FC<TopBarProps> = ({
 
       <div className="topbar-group">
         <button
+          className="btn btn-sm"
+          onClick={toggleLang}
+          title={t('Switch language to English', 'Переключить язык на русский')}
+          style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, minWidth: 34, padding: '0 6px' }}
+        >
+          {lang.toUpperCase()}
+        </button>
+
+        <button
           className={`btn ${previewMode ? 'btn-primary' : ''}`}
           onClick={onTogglePreviewMode}
-          title="Проверить клики, 3D Tilt, наведение и перетаскивание как на сайте"
+          title={t('Проверить клики, 3D Tilt, наведение и перетаскивание как на сайте', 'Test clicks, 3D hover tilt, drag & Magic Move live')}
         >
           {previewMode ? <Globe size={13} /> : <MousePointerClick size={13} />}
-          <span>{previewMode ? 'Сайт: ВКЛ' : 'Тест сайта'}</span>
+          <span>{previewMode ? t('Сайт: ВКЛ', 'Site: ON') : t('Тест сайта', 'Test Site')}</span>
         </button>
 
         <div className="divider-v" />
 
-        <button className="btn" onClick={onExportPNG} title="Сохранить кадр в PNG">
+        <button className="btn" onClick={onExportPNG} title={t('Сохранить кадр в PNG', 'Export PNG frame')}>
           <Download size={13} />
           <span>PNG</span>
         </button>
@@ -197,7 +208,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           className="btn btn-accent-soft"
           onClick={onExportVideo}
           disabled={isExportingVideo}
-          title={`Рендер H.264 MP4 (${scene.fps} FPS, ${scene.duration}s)`}
+          title={`H.264 + AAC MP4 (${scene.fps} FPS, ${scene.duration}s)`}
         >
           <Film size={13} />
           <span>
@@ -207,10 +218,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           className="btn btn-primary"
           onClick={onOpenCodeExport}
-          title="Собрать сайт: HTML / React / ZIP"
+          title={t('Собрать сайт: HTML / React / ZIP', 'Export interactive site: HTML / React / ZIP')}
         >
           <Code2 size={13} />
-          <span>Собрать сайт</span>
+          <span>{t('Собрать сайт', 'Export Site')}</span>
         </button>
       </div>
     </header>

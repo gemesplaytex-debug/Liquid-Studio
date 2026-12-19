@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_SITE_CONFIG, SiteExportConfig } from '../types';
 import { SITE_BUILDER_BLOCKS, SiteBlockTemplate } from '../engine/siteBlocks';
+import { useLang } from '../i18n';
 
 interface SiteBuilderPanelProps {
   siteConfig: SiteExportConfig;
@@ -31,13 +32,14 @@ export const SiteBuilderPanel: React.FC<SiteBuilderPanelProps> = ({
   onOpenExport,
 }) => {
   const cfg = { ...DEFAULT_SITE_CONFIG, ...siteConfig };
+  const { t } = useLang();
 
   return (
     <aside className="panel left-panel">
       <div className="panel-section">
         <div className="section-title">
           <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--accent-bright)' }}>
-            <Globe size={12} /> Билдер сайтов
+            <Globe size={12} /> {t('Билдер сайтов', 'Site Builder')}
           </span>
         </div>
 
@@ -48,7 +50,7 @@ export const SiteBuilderPanel: React.FC<SiteBuilderPanelProps> = ({
             onClick={onTogglePreview}
           >
             <MousePointerClick size={13} />
-            <span>{previewMode ? 'Выйти из теста сайта' : 'Тестировать сайт сейчас'}</span>
+            <span>{previewMode ? t('Выйти из теста сайта', 'Exit Live Test') : t('Тестировать сайт сейчас', 'Test Site Live')}</span>
           </button>
           <button
             className="btn btn-primary"
@@ -56,7 +58,7 @@ export const SiteBuilderPanel: React.FC<SiteBuilderPanelProps> = ({
             onClick={onOpenExport}
           >
             <Code2 size={13} />
-            <span>Собрать сайт (HTML / React / ZIP)</span>
+            <span>{t('Собрать сайт (HTML / React / ZIP)', 'Export Site (HTML / React / ZIP)')}</span>
           </button>
         </div>
       </div>
@@ -65,7 +67,7 @@ export const SiteBuilderPanel: React.FC<SiteBuilderPanelProps> = ({
       <div className="panel-section">
         <div className="section-title">
           <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <LayoutTemplate size={12} /> Готовые окна и блоки
+            <LayoutTemplate size={12} /> {t('Готовые окна и блоки', 'Interactive Blocks')}
           </span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

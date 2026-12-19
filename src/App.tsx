@@ -232,7 +232,7 @@ export const App: React.FC = () => {
         const serialized = JSON.stringify(scene);
         if (serialized.length < 3_500_000) {
           localStorage.setItem(AUTOSAVE_KEY, serialized);
-          setSavedLabel('Автосохранено');
+          setSavedLabel('✓');
           setTimeout(() => setSavedLabel(''), 1800);
         }
       } catch {

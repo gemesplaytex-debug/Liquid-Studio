@@ -4,7 +4,7 @@
 **Стек:** Vite 8 + React 19 + TypeScript + WebGL2 (GLSL ES 3.00) + Web Audio API + WebCodecs (`mp4-muxer`) + `jszip` + `lucide-react`
 **Dev-сервер:** `http://localhost:5173` (`npm run dev`), веб-сборка `npm run build` (`tsc && vite build`), десктоп-режим `npm run desktop`, сборка одного `.exe` `npm run dist:win`.
 **Portable `.exe`:** `D:\claude-sonnet\liquid-studio\release\Liquid-Studio.exe` (~107 MB, Electron + privileged `app://liquid-studio` secure context → WebGL2, WebCodecs H.264/AAC и `localStorage` проверены `--smoke-test`, exit code `0`, 0 консольных ошибок).
-**GitHub готовность:** `git init -b main`, `README.md` со скриншотами (`docs/`), `LICENSE` (MIT), `.gitignore`, `.github/workflows/deploy-pages.yml` (авто-деплой Web Demo на GitHub Pages), `.github/workflows/release-desktop.yml` (сборка `.exe` по тегу `v*`).
+**GitHub готовность:** `https://github.com/gemesplaytex-debug/Liquid-Studio` (живое демо: `https://gemesplaytex-debug.github.io/Liquid-Studio/`, релиз `v1.0.0` с `Liquid-Studio.exe` 107.1 МБ, `README.md` с анимированным `docs/demo.gif` + EN-скриншотами + бейджами, `EN / RU` i18n с автоопределением языка браузера в `src/i18n.tsx`, `LICENSE` MIT, `.github/workflows/deploy-pages.yml`, `.github/workflows/release-desktop.yml`).
 **Статус проверки (v5):** `tsc && vite build` — 0 ошибок (`dist/` готов); headless Edge проверен на `http://localhost:5173` и на сгенерированном standalone `index.html` (`custom-poly` + `media-mask` + `pages/Magic Move` + `camera`) — 0 ошибок JS/WebGL; `release/Liquid-Studio.exe --smoke-test` — `ok: true`, exit `0`.
 
 ### Ключевые файлы проекта

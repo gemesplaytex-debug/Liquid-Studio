@@ -15,6 +15,7 @@ import {
   generateReactComponent,
   generateStandaloneHTML,
 } from '../engine/exporter';
+import { useLang } from '../i18n';
 
 interface ExportModalProps {
   scene: SceneState;
@@ -30,6 +31,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
   const [tab, setTab] = useState<'html' | 'react'>('html');
   const [copied, setCopied] = useState(false);
   const [zipping, setZipping] = useState(false);
+  const { t } = useLang();
 
   const config: SiteExportConfig = useMemo(
     () => ({
@@ -83,7 +85,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         <div className="modal-header">
           <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Globe size={16} color="#818cf8" />
-            Сборка сайта — HTML / React (Next.js) / ZIP
+            {t('Сборка сайта — HTML / React (Next.js) / ZIP', 'Export Site — HTML / React (Next.js) / ZIP')}
           </span>
           <button className="icon-mini" onClick={onClose}>
             <X size={16} />

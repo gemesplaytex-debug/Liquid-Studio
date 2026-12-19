@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, Plus, X } from 'lucide-react';
 import { Layer, ScenePage, SceneState } from '../types';
 import { evaluateSceneLayers, getLayerCenterPx } from '../engine/easing';
+import { useLang } from '../i18n';
 
 interface CanvasViewportProps {
   scene: SceneState;
@@ -77,6 +78,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   onPreviewPointerUp,
 }) => {
   const viewportRef = useRef<HTMLDivElement>(null);
+  const { t } = useLang();
   const [fitScale, setFitScale] = useState(0.5);
   const [zoomMul, setZoomMul] = useState(1);
   const [drag, setDrag] = useState<DragMode | null>(null);
@@ -351,10 +353,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           <button
             className="page-tab"
             onClick={onAddPage}
-            title="Добавить новый экран (Magic Move состояние)"
+            title={t('Добавить новый экран (Magic Move состояние)', 'Add new artboard / Magic Move screen')}
           >
             <Plus size={11} />
-            <span>Экран</span>
+            <span>{t('Экран', 'Screen')}</span>
           </button>
         )}
       </div>

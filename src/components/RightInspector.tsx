@@ -40,6 +40,7 @@ import {
 } from '../types';
 import { evaluateLayerAtTime } from '../engine/easing';
 import { nextId } from '../engine/presets';
+import { useLang } from '../i18n';
 
 interface RightInspectorProps {
   scene: SceneState;
@@ -63,6 +64,7 @@ const SliderProp: React.FC<{
   onToggleKf?: () => void;
   onChange: (v: number) => void;
 }> = ({ label, value, min, max, step = 1, unit = '', kfActive, onToggleKf, onChange }) => {
+  const { tr } = useLang();
   const safeValue = typeof value === 'number' && Number.isFinite(value) ? value : min;
   return (
     <div className="prop-row">
@@ -72,12 +74,12 @@ const SliderProp: React.FC<{
             <button
               className={`kf-btn ${kfActive ? 'active' : ''}`}
               onClick={onToggleKf}
-              title="Поставить / удалить ключевой кадр"
+              title={tr('Ключ')}
             >
               <Diamond size={10} fill={kfActive ? 'currentColor' : 'none'} />
             </button>
           )}
-          <span className="prop-label">{label}</span>
+          <span className="prop-label">{tr(label)}</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
           <input
@@ -150,6 +152,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
 }) => {
   const [layerTab, setLayerTab] = useState<'design' | 'motion' | 'site'>('design');
   const [sceneTab, setSceneTab] = useState<'bg' | 'camera'>('bg');
+  const { t } = useLang();
   const bgImgInput = useRef<HTMLInputElement>(null);
   const bgVidInput = useRef<HTMLInputElement>(null);
   const maskImgInput = useRef<HTMLInputElement>(null);
@@ -168,13 +171,13 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             className={`inspector-tab ${sceneTab === 'bg' ? 'active' : ''}`}
             onClick={() => setSceneTab('bg')}
           >
-            Фон & Эффекты
+            {t('Фон & Эффекты', 'Scene & FX')}
           </button>
           <button
             className={`inspector-tab ${sceneTab === 'camera' ? 'active' : ''}`}
             onClick={() => setSceneTab('camera')}
           >
-            Камера
+            {t('Камера', 'Camera')}
           </button>
         </div>
 
@@ -182,7 +185,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <>
             <div className="panel-section">
               <div className="section-title">
-                <span>Фон сцены</span>
+                <span>{t('Фон сцены', 'Background')}</span>
               </div>
               <div className="prop-row">
                 <select
@@ -339,7 +342,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             <div className="panel-section">
               <div className="section-title">
                 <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                  <Sparkles size={11} /> Пост-эффекты & Motion Blur
+                  <Sparkles size={11} /> {t('Пост-эффекты & Motion Blur', 'Post FX & Motion Blur')}
                 </span>
               </div>
               <SliderProp
@@ -380,14 +383,14 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           <div className="panel-section">
             <div className="section-title">
               <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                <Camera size={11} /> Камера сцены
+                <Camera size={11} /> {t('Камера сцены', 'Scene Camera')}
               </span>
               <button
                 className="btn btn-sm"
                 onClick={() => onUpdateCamera({ ...DEFAULT_CAMERA })}
-                title="Сбросить камеру"
+                title={t('Сбросить камеру', 'Reset camera')}
               >
-                Сброс
+                {t('Сброс', 'Reset')}
               </button>
             </div>
             <SliderProp
@@ -482,19 +485,19 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
           className={`inspector-tab ${layerTab === 'design' ? 'active' : ''}`}
           onClick={() => setLayerTab('design')}
         >
-          Дизайн
+          {t('Дизайн', 'Design')}
         </button>
         <button
           className={`inspector-tab ${layerTab === 'motion' ? 'active' : ''}`}
           onClick={() => setLayerTab('motion')}
         >
-          Анимация
+          {t('Анимация', 'Motion')}
         </button>
         <button
           className={`inspector-tab ${layerTab === 'site' ? 'active' : ''}`}
           onClick={() => setLayerTab('site')}
         >
-          Сайт
+          {t('Сайт', 'Site')}
         </button>
       </div>
 
@@ -533,7 +536,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
         <>
           <div className="panel-section">
             <div className="section-title">
-              <span>Трансформация</span>
+              <span>{t('Трансформация', 'Transform')}</span>
               <div
                 style={{
                   display: 'grid',
@@ -583,7 +586,7 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
             return (
               <>
                 <div className="panel-section">
-                  <div className="section-title"><span>Форма & Слипание</span></div>
+                  <div className="section-title"><span>{t('Форма & Слипание', 'Shape & Metaballs')}</span></div>
                   <div className="prop-row">
                     <select
                       className="select"
@@ -653,11 +656,11 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                   )}
 
                   <div className="prop-row" style={{ marginTop: 4 }}>
-                    <span className="prop-label">Группа слипания (Metaballs)</span>
+                    <span className="prop-label">{t('Группа слипания (Metaballs)', 'Merge Group (Metaballs)')}</span>
                     <div className="seg-control">
                       {[0, 1, 2, 3, 4].map((g) => (
                         <button key={g} className={`seg-btn ${s.mergeGroup === g ? 'active' : ''}`} onClick={() => onUpdateLayer(s.id, { mergeGroup: g })}>
-                          {g === 0 ? 'Выкл' : `G${g}`}
+                          {g === 0 ? t('Выкл', 'Off') : `G${g}`}
                         </button>
                       ))}
                     </div>
@@ -668,28 +671,28 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
                 </div>
 
                 <div className="panel-section">
-                  <div className="section-title"><span>Материал & Маска</span></div>
+                  <div className="section-title"><span>{t('Материал & Маска', 'Material & Mask')}</span></div>
                   <div className="prop-row">
                     <select
                       className="select"
                       value={s.material}
                       onChange={(e) => onUpdateLayer(s.id, { material: e.target.value as MaterialKind })}
                     >
-                      <option value="liquid-glass">Жидкое стекло (Liquid Glass)</option>
-                      <option value="frosted">Матовый блюр (Frosted)</option>
-                      <option value="gradient">Градиент</option>
-                      <option value="solid">Однотонный цвет</option>
-                      <option value="media-mask">Маска: Фото / Видео внутри фигуры!</option>
+                      <option value="liquid-glass">{t('Жидкое стекло (Liquid Glass)', 'Liquid Glass')}</option>
+                      <option value="frosted">{t('Матовый блюр (Frosted)', 'Frosted Glass')}</option>
+                      <option value="gradient">{t('Градиент', 'Gradient')}</option>
+                      <option value="solid">{t('Однотонный цвет', 'Solid Fill')}</option>
+                      <option value="media-mask">{t('Маска: Фото / Видео внутри фигуры!', 'Clipping Mask (Image / Video)')}</option>
                     </select>
                   </div>
 
                   {s.material === 'media-mask' && (
                     <div className="grid-2" style={{ marginBottom: 8 }}>
                       <button className="btn btn-sm" onClick={() => maskImgInput.current?.click()}>
-                        <ImageIcon size={11} /> Фото внутрь
+                        <ImageIcon size={11} /> {t('Фото внутрь', 'Mask Image')}
                       </button>
                       <button className="btn btn-sm btn-accent-soft" onClick={() => maskVidInput.current?.click()}>
-                        <Film size={11} /> Видео внутрь
+                        <Film size={11} /> {t('Видео внутрь', 'Mask Video')}
                       </button>
                       <input
                         ref={maskImgInput}

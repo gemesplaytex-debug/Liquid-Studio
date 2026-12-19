@@ -12,6 +12,7 @@ import {
 import { AnimatableProp, EasingKind, Keyframe, Layer } from '../types';
 import { AudioTrackData } from '../engine/audioEngine';
 import { GraphEditorModal } from './GraphEditorModal';
+import { useLang } from '../i18n';
 
 interface TimelineProps {
   layers: Layer[];
@@ -81,6 +82,7 @@ export const Timeline: React.FC<TimelineProps> = ({
 }) => {
   const tracksRef = useRef<HTMLDivElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
+  const { t, tr } = useLang();
   const [selectedKf, setSelectedKf] = useState<{
     layerId: string;
     prop: AnimatableProp;
@@ -223,7 +225,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           <div className="divider-v" />
 
           <label style={{ display: 'flex', alignItems: 'center', gap: 5, color: 'var(--text-secondary)' }}>
-            <span>Длит.(с):</span>
+            <span>{t('Длит.(с):', 'Dur.(s):')}</span>
             <input
               type="number"
               className="input"
@@ -260,7 +262,7 @@ export const Timeline: React.FC<TimelineProps> = ({
             title="Загрузить музыку (.mp3 / .wav) для Waveform, Beat Markers и аудиореактивности!"
           >
             <Music size={11} />
-            <span>{audioTrack ? 'Сменить трек' : '+ Аудио трек'}</span>
+            <span>{audioTrack ? t('Сменить трек', 'Change Audio') : t('+ Аудио трек', '+ Audio')}</span>
           </button>
           <input
             ref={audioInputRef}
@@ -281,7 +283,7 @@ export const Timeline: React.FC<TimelineProps> = ({
               title="Поставить ключи X, Y, Ширина, Высота и Поворот"
             >
               <Diamond size={11} />
-              <span>Ключ</span>
+              <span>{t('Ключ', 'Key')}</span>
             </button>
           )}
         </div>
@@ -328,7 +330,10 @@ export const Timeline: React.FC<TimelineProps> = ({
             </>
           ) : (
             <span style={{ color: 'var(--text-muted)', fontSize: 11 }}>
-              Кликни по ◆ для Graph Editor · Загрузи трек для Beat Markers & пульсации в бит
+              {t(
+                'Кликни по ◆ для Graph Editor · Загрузи трек для Beat Markers & пульсации в бит',
+                'Click ◆ for Graph Editor · Load audio for Beat Markers & bass reactivity'
+              )}
             </span>
           )}
         </div>
@@ -336,7 +341,7 @@ export const Timeline: React.FC<TimelineProps> = ({
 
       <div className="timeline-body">
         <div className="timeline-labels">
-          <div className="timeline-ruler-spacer">Дорожки</div>
+          <div className="timeline-ruler-spacer">{t('Дорожки', 'Tracks')}</div>
           {audioTrack && (
             <div
               className="timeline-track-label"
@@ -390,7 +395,7 @@ export const Timeline: React.FC<TimelineProps> = ({
                 className="timeline-track-label"
                 style={{ paddingLeft: 22 }}
               >
-                <span>{PROP_NAMES[row.prop]}</span>
+                <span>{tr(PROP_NAMES[row.prop])}</span>
               </div>
             )
           )}

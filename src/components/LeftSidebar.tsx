@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import { Layer, LayerGroup, ShapeKind } from '../types';
 import { BUILTIN_SVGS, svgMarkupToDataUrl } from '../engine/presets';
+import { useLang } from '../i18n';
 
 interface LeftSidebarProps {
   layers: Layer[];
@@ -72,6 +73,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const imgInputRef = useRef<HTMLInputElement>(null);
   const vidInputRef = useRef<HTMLInputElement>(null);
   const svgInputRef = useRef<HTMLInputElement>(null);
+  const { t } = useLang();
 
   const handleImgChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -206,20 +208,20 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
     <aside className="panel left-panel">
       <div className="panel-section">
         <div className="section-title">
-          <span>Фигуры & Медиа</span>
+          <span>{t('Фигуры & Медиа', 'Shapes & Media')}</span>
         </div>
         <div className="shape-grid">
           <button className="shape-btn" onClick={() => onAddShape('rect')}>
             <Square size={14} />
-            <span>Квадрат</span>
+            <span>{t('Квадрат', 'Rect')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('circle')}>
             <Circle size={14} />
-            <span>Круг</span>
+            <span>{t('Круг', 'Circle')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('capsule')}>
             <Pill size={14} />
-            <span>Капсула</span>
+            <span>{t('Капсула', 'Capsule')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('squircle')}>
             <Square size={14} style={{ borderRadius: 5 }} />
@@ -227,39 +229,39 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
           <button className="shape-btn" onClick={() => onAddShape('polygon')}>
             <Hexagon size={14} />
-            <span>Полигон</span>
+            <span>{t('Полигон', 'Polygon')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('star')}>
             <Star size={14} />
-            <span>Звезда</span>
+            <span>{t('Звезда', 'Star')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('ring')}>
             <CircleDot size={14} />
-            <span>Кольцо</span>
+            <span>{t('Кольцо', 'Ring')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('heart')}>
             <Heart size={14} />
-            <span>Сердце</span>
+            <span>{t('Сердце', 'Heart')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('diamond')}>
             <Diamond size={14} />
-            <span>Искра</span>
+            <span>{t('Искра', 'Sparkle')}</span>
           </button>
           <button className="shape-btn" onClick={() => onAddShape('blob')}>
             <Droplets size={14} />
-            <span>Блоб</span>
+            <span>{t('Блоб', 'Blob')}</span>
           </button>
           <button
             className="shape-btn"
             onClick={() => onAddShape('custom-poly')}
-            title="Свободная фигура с перетаскиваемыми точками (Pen Tool)"
+            title={t('Свободная фигура с перетаскиваемыми точками (Pen Tool)', 'Freeform editable polygon (Pen Tool)')}
           >
             <PenTool size={14} />
             <span>Pen</span>
           </button>
           <button className="shape-btn" onClick={onAddText}>
             <Type size={14} />
-            <span>Текст</span>
+            <span>{t('Текст', 'Text')}</span>
           </button>
         </div>
 
@@ -268,25 +270,25 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
             className="btn btn-sm"
             style={{ width: '100%', height: 26, padding: '0 4px' }}
             onClick={() => imgInputRef.current?.click()}
-            title="Добавить фото-слой"
+            title={t('Добавить фото-слой', 'Add image layer')}
           >
             <ImageIcon size={12} />
-            <span>Фото</span>
+            <span>{t('Фото', 'Image')}</span>
           </button>
           <button
             className="btn btn-sm"
             style={{ width: '100%', height: 26, padding: '0 4px' }}
             onClick={() => vidInputRef.current?.click()}
-            title="Добавить видео-слой"
+            title={t('Добавить видео-слой', 'Add video layer')}
           >
             <Film size={12} />
-            <span>Видео</span>
+            <span>{t('Видео', 'Video')}</span>
           </button>
           <button
             className="btn btn-sm btn-accent-soft"
             style={{ width: '100%', height: 26, padding: '0 4px' }}
             onClick={() => svgInputRef.current?.click()}
-            title="Импортировать .svg логотип в Жидкое стекло"
+            title={t('Импортировать .svg логотип в Жидкое стекло', 'Import .svg logo as Liquid Glass')}
           >
             <Shapes size={12} />
             <span>SVG</span>
@@ -303,7 +305,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           }}
         >
           <option value="" disabled>
-            + Встроенная SVG-иконка в стекло...
+            {t('+ Встроенная SVG-иконка в стекло...', '+ Built-in Glass SVG icon...')}
           </option>
           {BUILTIN_SVGS.map((s) => (
             <option key={s.id} value={s.id}>
@@ -339,24 +341,24 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       <div className="panel-section" style={{ flex: 1 }}>
         <div className="section-title">
           <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-            <Layers size={12} /> Окна и Слои ({layers.length})
+            <Layers size={12} /> {t('Окна и Слои', 'Layers')} ({layers.length})
           </span>
           <div style={{ display: 'flex', gap: 4 }}>
             <button
               className="btn btn-sm btn-accent-soft"
               onClick={onCreateGroup}
-              title="Создать новое окно-группу для слоёв"
+              title={t('Создать новое окно-группу для слоёв', 'Create layer group')}
             >
               <FolderPlus size={11} />
-              <span>Окно</span>
+              <span>{t('Окно', 'Group')}</span>
             </button>
             {selectedId && (
               <button
                 className="btn btn-sm"
                 onClick={() => onSelect(null)}
-                title="Настройки фона и пост-эффектов сцены"
+                title={t('Настройки фона, камеры и пост-эффектов', 'Scene background, camera & FX')}
               >
-                Фон
+                {t('Фон', 'Scene')}
               </button>
             )}
           </div>
