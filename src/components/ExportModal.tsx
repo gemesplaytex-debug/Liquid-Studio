@@ -162,10 +162,24 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   checked={config.autoPlayTimeline}
                   onChange={(e) => onUpdateSiteConfig({ autoPlayTimeline: e.target.checked })}
                 />
-                <span className="prop-label">Автозапуск таймлайна при открытии</span>
+                <span className="prop-label">{t('Автозапуск таймлайна при открытии', 'Auto-play timeline on load')}</span>
               </label>
             )}
           </div>
+
+          <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={config.accessibleTextOverlay !== false}
+              onChange={(e) => onUpdateSiteConfig({ accessibleTextOverlay: e.target.checked })}
+            />
+            <span className="prop-label">
+              {t(
+                'HTML-слой для текста (текст индексируется SEO и выделяется мышкой)',
+                'Accessible HTML text overlay (SEO-indexable & selectable text)'
+              )}
+            </span>
+          </label>
 
           {/* Tabs: Standalone HTML vs React/Next.js Component */}
           <div className="seg-control" style={{ maxWidth: 340 }}>

@@ -1,5 +1,18 @@
 # Changelog
 
+## Stage 7 — Project Schema & HTML Export Upgrades (2026-12-20)
+- **Документация схемы проекта `SCHEMA.md`**:
+  - Создан единый справочник `SCHEMA.md` в корне репозитория с полным описанием формата `.liquid.json` (`SceneState`, `SceneBackground`, `CameraState`, `PostEffects`, `LayerGroup`, все 5 типов слоёв `shape` / `text` / `svg` / `image` / `video`, `KeyframeMap`, `LayerInteraction`, `ScenePage`, `SiteExportConfig`), типами, допустимыми значениями, ограничениями, правилами генерации для ИИ и полным рабочим примером сцены (проверен `validateAndNormalizeScene` — 0 предупреждений).
+- **HTML-слой для текста (SEO-индексация и выделение мышкой) (`src/engine/exporter.ts`, `src/types.ts`, `src/components/ExportModal.tsx`, `src/components/SiteBuilderPanel.tsx`)**:
+  - В экспортируемый standalone `index.html` добавлен статический семантический слой `#seo-text-layer` (`<h1>` / `<h2>` / `<p>`), который присутствует в исходном HTML ещё до запуска JS (индексируется поисковиками и скринридерами) и синхронизируется по координатам, повороту, видимости, `cover`/`contain` и трансформации камеры с WebGL-холстом.
+  - Неинтерактивные текстовые слои можно выделять и копировать мышкой (`user-select: text`, `::selection`); текст на интерактивных кнопках сохраняется в DOM для SEO, но пропускает клики/наведение на WebGL-кнопку (`pointer-events: none`).
+  - Где в UI:
+    1) `TopBar` → **`Собрать сайт`** (`Export Site`) → чекбокс **`HTML-слой для текста (текст индексируется SEO и выделяется мышкой)`** (включён по умолчанию);
+    2) `TopBar` → режим **`Билдер сайтов`** → левая панель **`ScrollTrigger & Настройки`** → чекбокс **`HTML-слой текста (SEO + выделение)`**.
+- **Режим подгонки `cover` / `contain` и `ScrollTrigger` в HTML-экспорте (`src/engine/exporter.ts`, `src/components/ExportModal.tsx`, `src/components/SiteBuilderPanel.tsx`)**:
+  - Исправлен CSS контейнера прокрутки (`html { height: auto; overflow-y: auto }` + `body { min-height: <N>vh }`) и добавлен fallback по `scrollTop` + пересчёт на `resize`, благодаря чему `ScrollTrigger` стабильно проматывает таймлайн и полосу прогресса во всех браузерах.
+  - Где в UI: `TopBar` → **`Собрать сайт`** → переключатель **`Весь экран (Cover)` / `Целиком (Contain)`** и чекбокс **`ScrollTrigger (Скролл крутит таймлайн!)`** + **`Высота скролла`** (также дублируются в левой панели режима **`Билдер сайтов`**).
+
 ## Stage 6 — Effects, Transitions & Cyrillic Fonts (2026-12-20)
 - **3 новых GPU пост-эффекта (`src/engine/webglRenderer.ts`, `src/engine/exporter.ts`, `src/engine/sceneValidation.ts`, `src/types.ts`, `src/components/RightInspector.tsx`, `src/i18n.tsx`)**:
   - **Scene Glow (`Bloom`)** (`post.bloom`, `0..100%`) — мягкое свечение ярких участков сцены и стекла через multi-level blur pyramid.

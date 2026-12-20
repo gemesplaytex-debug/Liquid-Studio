@@ -370,6 +370,7 @@ export interface SiteExportConfig {
   scrollHeightVh: number;
   showScrollProgress: boolean;
   showWatermarkBadge: boolean;
+  accessibleTextOverlay?: boolean;
 }
 
 export const DEFAULT_SITE_CONFIG: SiteExportConfig = {
@@ -381,6 +382,7 @@ export const DEFAULT_SITE_CONFIG: SiteExportConfig = {
   scrollHeightVh: 400,
   showScrollProgress: true,
   showWatermarkBadge: false,
+  accessibleTextOverlay: true,
 };
 
 export interface SceneState {

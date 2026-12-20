@@ -195,7 +195,7 @@ export const SiteBuilderPanel: React.FC<SiteBuilderPanelProps> = ({
         )}
 
         <div className="prop-row">
-          <span className="prop-label">Режим экрана</span>
+          <span className="prop-label">{t('Режим экрана', 'Viewport Fit')}</span>
           <div className="seg-control">
             <button
               className={`seg-btn ${cfg.fitMode === 'cover' ? 'active' : ''}`}
@@ -210,6 +210,19 @@ export const SiteBuilderPanel: React.FC<SiteBuilderPanelProps> = ({
               Contain
             </button>
           </div>
+        </div>
+
+        <div className="prop-row" style={{ marginTop: 4 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={cfg.accessibleTextOverlay !== false}
+              onChange={(e) => onUpdateSiteConfig({ accessibleTextOverlay: e.target.checked })}
+            />
+            <span className="prop-label">
+              {t('HTML-слой текста (SEO + выделение)', 'HTML text layer (SEO & selectable)')}
+            </span>
+          </label>
         </div>
       </div>
     </aside>

@@ -352,8 +352,49 @@ export function generateStandaloneHTML(
   const safeVert = JSON.stringify(VERTEX_SHADER);
   const safeBlurFrag = JSON.stringify(BLUR_FRAG_SHADER);
   const safeMainFrag = JSON.stringify(FRAGMENT_SHADER);
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const scrollH = config.scrollTrigger ? `${Math.max(150, config.scrollHeightVh || 400)}vh` : '100%';
+  const enableTextOverlay = config.accessibleTextOverlay !== false;
+
+  // Build static semantic HTML text overlay (SEO-indexable before JS runs + selectable at runtime)
+  const layerMapForSeo = new Map(scene.layers.map((l) => [l.id, l]));
+  const isInteractiveLayer = (id: string): boolean => {
+    let cur = layerMapForSeo.get(id);
+    let guard = 0;
+    while (cur && guard < 10) {
+      if (cur.interaction && cur.interaction.trigger !== 'none') return true;
+      cur = cur.parentId ? layerMapForSeo.get(cur.parentId) : undefined;
+      guard++;
+    }
+    return false;
+  };
+  const textLayers = scene.layers.filter((l) => l.type === 'text');
+  const maxFontSize = textLayers.reduce((m, l) => Math.max(m, l.fontSize), 0);
+  let usedH1 = false;
+  const seoTextMarkup = enableTextOverlay
+    ? textLayers
+        .map((l) => {
+          const isH1 = !usedH1 && l.fontSize >= 64 && l.fontSize >= maxFontSize * 0.85;
+          if (isH1) usedH1 = true;
+          const tag = isH1 ? 'h1' : l.fontSize >= 44 ? 'h2' : 'p';
+          const interactive = isInteractiveLayer(l.id);
+          const cls = interactive ? 'ls-seo-text ls-interactive' : 'ls-seo-text';
+          const alignTx = l.align === 'left' ? '0%' : l.align === 'right' ? '-100%' : '-50%';
+          const styleAttr = [
+            `left:${(l.x * scene.width).toFixed(1)}px`,
+            `top:${(l.y * scene.height).toFixed(1)}px`,
+            `font-family:'${esc(l.fontFamily)}',sans-serif`,
+            `font-size:${l.fontSize}px`,
+            `font-weight:${l.fontWeight}`,
+            `letter-spacing:${l.letterSpacing}px`,
+            `text-align:${l.align}`,
+            `transform:translate(${alignTx},-50%) rotate(${l.rotation}deg)`,
+          ].join(';');
+          return `<${tag} class="${cls}" data-text-id="${esc(l.id)}" style="${styleAttr}">${esc(l.text)}</${tag}>`;
+        })
+        .join('\n  ')
+    : '';
 
   return `<!DOCTYPE html>
 <html lang="ru">
@@ -367,10 +408,16 @@ export function generateStandaloneHTML(
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Dela+Gothic+One&family=Golos+Text:wght@400;500;600;700;800;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@600;800&family=Montserrat:wght@600;800&family=Onest:wght@400;500;600;700;800;900&family=Oswald:wght@500;700&family=Outfit:wght@500;800&family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@600;800&family=Press+Start+2P&family=Rubik+Mono+One&family=Russo+One&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Unbounded:wght@600;800;900&display=swap" rel="stylesheet" />
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body {
-    width: 100%; height: ${scrollH};
+  html {
+    width: 100%;
+    height: ${config.scrollTrigger ? 'auto' : '100%'};
     overflow-x: hidden;
     overflow-y: ${config.scrollTrigger ? 'auto' : 'hidden'};
+    background: ${scene.background.color1 || '#05060b'};
+  }
+  body {
+    width: 100%;
+    min-height: ${scrollH};
     background: ${scene.background.color1 || '#05060b'};
     -webkit-font-smoothing: antialiased;
     user-select: none;
@@ -388,11 +435,51 @@ export function generateStandaloneHTML(
     z-index: 50; pointer-events: none;
     display: ${config.scrollTrigger && config.showScrollProgress ? 'block' : 'none'};
   }
+  #seo-text-layer {
+    position: fixed; left: 0; top: 0;
+    width: ${scene.width}px; height: ${scene.height}px;
+    transform-origin: 0 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 10;
+  }
+  #seo-cam {
+    position: absolute; inset: 0;
+    transform-origin: 0 0;
+    pointer-events: none;
+  }
+  .ls-seo-text {
+    position: absolute;
+    margin: 0; padding: 0;
+    line-height: 1.12;
+    white-space: pre;
+    color: transparent;
+    background: transparent;
+    pointer-events: auto;
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+  }
+  .ls-seo-text::selection {
+    background: rgba(56, 189, 248, 0.35);
+    color: rgba(255, 255, 255, 0.94);
+  }
+  .ls-seo-text.ls-interactive {
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: inherit;
+  }
 </style>
 </head>
 <body>
 <div id="scroll-bar"></div>
 <canvas id="stage"></canvas>
+${
+  enableTextOverlay
+    ? `<div id="seo-text-layer" role="region" aria-label="${esc(config.title)}">\n  <div id="seo-cam">\n  ${seoTextMarkup}\n  </div>\n</div>`
+    : ''
+}
 <script>
 const SCENE = ${safeSceneJson};
 const FIT_MODE = ${JSON.stringify(config.fitMode)};
@@ -542,12 +629,14 @@ let playing = AUTO_PLAY, simTime = 0, targetScrollTime = 0, rangeEnd = null, dam
 const scrollBar = document.getElementById('scroll-bar');
 if(SCROLL_TRIGGER){
   const onScroll = () => {
+    const sy = window.scrollY || document.documentElement.scrollTop || document.body.scrollTop || 0;
     const maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const pct = Math.max(0, Math.min(1, window.scrollY / maxS));
+    const pct = Math.max(0, Math.min(1, sy / maxS));
     targetScrollTime = pct * SCENE.duration;
     if(scrollBar) scrollBar.style.width = (pct * 100).toFixed(2) + '%';
   };
   window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll, { passive: true });
   onScroll();
 }
 let pointer = { x:0.5, y:0.5, active:false };
@@ -883,6 +972,47 @@ function draw2D(ctx,l,mask){
   ctx.restore();
 }
 
+const seoLayerEl = document.getElementById('seo-text-layer');
+const seoCamEl = document.getElementById('seo-cam');
+const seoNodes = new Map();
+if(seoLayerEl){
+  seoLayerEl.querySelectorAll('[data-text-id]').forEach(el => seoNodes.set(el.getAttribute('data-text-id'), el));
+}
+let lastSeoStageTf = '', lastSeoCamTf = '';
+function syncTextOverlay(ev, cam, sx, sy){
+  if(!seoLayerEl || !seoCamEl || seoNodes.size === 0) return;
+  const r = out.getBoundingClientRect();
+  const sc = FIT_MODE==='cover'
+    ? Math.max(r.width/SCENE.width, r.height/SCENE.height)
+    : Math.min(r.width/SCENE.width, r.height/SCENE.height);
+  const dw = SCENE.width * sc, dh = SCENE.height * sc;
+  const ox = r.left + (r.width - dw) / 2, oy = r.top + (r.height - dh) / 2;
+  const stageTf = 'translate('+ox.toFixed(2)+'px,'+oy.toFixed(2)+'px) scale('+sc.toFixed(5)+')';
+  if(stageTf !== lastSeoStageTf){ seoLayerEl.style.transform = stageTf; lastSeoStageTf = stageTf; }
+
+  const w = SCENE.width, h = SCENE.height;
+  const camTf = 'translate('+(w*0.5+(cam.x||0)*w+sx).toFixed(2)+'px,'+(h*0.5+(cam.y||0)*h+sy).toFixed(2)+'px) rotate('+(cam.rotation||0).toFixed(3)+'deg) scale('+(cam.zoom||1).toFixed(4)+') translate('+(-w*0.5).toFixed(1)+'px,'+(-h*0.5).toFixed(1)+'px)';
+  if(camTf !== lastSeoCamTf){ seoCamEl.style.transform = camTf; lastSeoCamTf = camTf; }
+
+  for(let i=0;i<ev.length;i++){
+    const l = ev[i];
+    if(l.type !== 'text') continue;
+    const el = seoNodes.get(l.id);
+    if(!el) continue;
+    const shown = l.visible && l.opacity > 0.04;
+    const vis = shown ? 'visible' : 'hidden';
+    if(el.style.visibility !== vis) el.style.visibility = vis;
+    if(!shown) continue;
+    const {cx,cy} = getCenterPx(l, w, h);
+    const alignTx = l.align==='left' ? '0%' : l.align==='right' ? '-100%' : '-50%';
+    const tf = 'translate('+alignTx+',-50%) rotate('+l.rotation.toFixed(2)+'deg)';
+    const leftStr = cx.toFixed(1)+'px', topStr = cy.toFixed(1)+'px';
+    if(el.style.left !== leftStr) el.style.left = leftStr;
+    if(el.style.top !== topStr) el.style.top = topStr;
+    if(el.style.transform !== tf) el.style.transform = tf;
+  }
+}
+
 function loop(now){
   const dt=Math.max(0,Math.min(0.05,(now-lastNow)/1000)); lastNow=now;
   if(SCROLL_TRIGGER){
@@ -986,6 +1116,7 @@ function loop(now){
   outCtx.drawImage(glC,0,0);
   ev.filter(l=>(((l.type==='text'||l.type==='svg')&&(l.material==='solid'||l.material==='media-mask'))||l.type==='image')&&l.layerOrder==='above').forEach(l=>draw2D(outCtx,l,false));
   outCtx.restore();
+  syncTextOverlay(ev, cam, sx, sy);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
