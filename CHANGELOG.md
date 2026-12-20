@@ -1,5 +1,22 @@
 # Changelog
 
+## Stage 6 — Effects, Transitions & Cyrillic Fonts (2026-12-20)
+- **3 новых GPU пост-эффекта (`src/engine/webglRenderer.ts`, `src/engine/exporter.ts`, `src/engine/sceneValidation.ts`, `src/types.ts`, `src/components/RightInspector.tsx`, `src/i18n.tsx`)**:
+  - **Scene Glow (`Bloom`)** (`post.bloom`, `0..100%`) — мягкое свечение ярких участков сцены и стекла через multi-level blur pyramid.
+  - **Ripple (Водная рябь)** (`post.ripple`, `0..100%`) — анимированные концентрические волны преломления от центра холста, синхронно деформирующие фон, фигуры и стекло.
+  - **Wave Distortion (Волна)** (`post.wave`, `0..100%`) — плавное синусоидальное волновое искажение всей сцены в реальном времени.
+  - Все 3 эффекта работают в редакторе, экспорте PNG/MP4 и standalone HTML (`uPost2` uniform).
+  - Где в UI: нажать **`Фон`** в левой панели (или снять выделение со слоёв) → правый инспектор → вкладка **`Фон & Эффекты`** (`Scene & FX`) → секция **`Пост-эффекты & Motion Blur`** → ползунки **`Scene Glow (Bloom)`**, **`Ripple (Водная рябь)`**, **`Wave Distortion (Волна)`** (рядом с уже существующими `Плёночный шум (Grain)`, `Виньетка`, `Хроматическая аберрация` и `Motion Blur`).
+- **3 новых перехода появления / исчезновения слоёв (`src/types.ts`, `src/engine/easing.ts`, `src/engine/exporter.ts`, `src/engine/sceneValidation.ts`, `src/components/RightInspector.tsx`)**:
+  - **`Zoom-Blur (Разлёт)`** (`zoom-blur`) — плавный вход/выход с масштабированием и динамическим размытием.
+  - **`3D Flip (Разворот)`** (`flip`) — объёмный 3D-разворот через `tiltY` / `tiltX`.
+  - **`Glitch (Сбой)`** (`glitch`) — высокочастотный глитч-сдвиг и мерцание при появлении и исчезновении.
+  - Работают в редакторе, MP4 и standalone HTML, поддерживают выбор длительности и Easing.
+  - Где в UI: выбрать любой слой → правый инспектор → вкладка **`Анимация`** (`Motion`) → секция **`Появление / Удаление`** → списки **`Вход`** (`Enter`) и **`Выход`** (`Exit`).
+- **Шрифты с кириллицей `Unbounded`, `Onest`, `Golos Text` (`index.html`, `src/types.ts`, `src/engine/exporter.ts`)**:
+  - Подключены `Onest` (`400..900`) и `Golos Text` (`400..900`) в `index.html` и в генерируемом standalone `index.html` (в дополнение к уже подключённому `Unbounded`), вынесены в начало списка шрифтов `FONT_OPTIONS` (теперь 18 шрифтов).
+  - Где в UI: выбрать текстовый слой → правый инспектор → вкладка **`Дизайн`** (`Design`) → секция **`Типографика`** → выпадающий список шрифтов (**`Unbounded`**, **`Onest`**, **`Golos Text`**).
+
 ## Stage 5 — Royalty-Free Scene Templates & Templates Menu (2026-12-20)
 - **Меню «Шаблоны» в верхней панели (`src/components/TopBar.tsx`)**: заменил узкий `<select>` на удобное выпадающее меню **`Шаблоны`** (`Templates`) с названиями, описаниями и бейджами (`Starter`, `Glass`, `Mask`, `Audio`) на RU и EN; выровнена ширина `TopBar` на 1440px без обрезки кнопок.
 - **Готовые сцены на процедурных ресурсах без авторских прав (`src/engine/presets.ts`)**:

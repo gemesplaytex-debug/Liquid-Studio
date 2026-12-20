@@ -22,7 +22,16 @@ export type EasingKind =
   | 'spring'
   | 'custom';
 
-export type EnterExitAnim = 'none' | 'fade' | 'pop' | 'slide-up' | 'slide-down' | 'blur';
+export type EnterExitAnim =
+  | 'none'
+  | 'fade'
+  | 'pop'
+  | 'slide-up'
+  | 'slide-down'
+  | 'blur'
+  | 'zoom-blur'
+  | 'flip'
+  | 'glitch';
 
 export type AnimatableProp =
   | 'x'
@@ -316,6 +325,9 @@ export interface PostEffects {
   vignette: number;
   chromatic: number;
   motionBlur: number; // 0..100 sub-frame motion blur shutter!
+  ripple?: number;    // 0..100 concentric water ripple distortion
+  wave?: number;      // 0..100 liquid wave distortion
+  bloom?: number;     // 0..100 scene highlight glow (bloom)
 }
 
 export interface PageLayerSnapshot {
@@ -389,6 +401,8 @@ export interface SceneState {
 
 export const FONT_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'Unbounded', label: 'Unbounded (Display / Кириллица)' },
+  { value: 'Onest', label: 'Onest (Modern Sans / Кириллица)' },
+  { value: 'Golos Text', label: 'Golos Text (Editorial UI / Кириллица)' },
   { value: 'Syne', label: 'Syne (Avant-Garde Display)' },
   { value: 'Montserrat', label: 'Montserrat (Геометрика / Кир.)' },
   { value: 'Manrope', label: 'Manrope (Modern UI / Кир.)' },

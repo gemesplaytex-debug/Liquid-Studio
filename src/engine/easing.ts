@@ -150,8 +150,8 @@ export function evaluateLayerAtTime<T extends Layer>(
   let width = Math.max(8, evalProp('width', layer.width));
   let height = Math.max(8, evalProp('height', layer.height));
   let rotation = evalProp('rotation', layer.rotation);
-  const tiltX = evalProp('tiltX', layer.tiltX ?? 0);
-  const tiltY = evalProp('tiltY', layer.tiltY ?? 0);
+  let tiltX = evalProp('tiltX', layer.tiltX ?? 0);
+  let tiltY = evalProp('tiltY', layer.tiltY ?? 0);
   let opacity = Math.max(0, Math.min(1, evalProp('opacity', layer.opacity)));
   let extraBlur = 0;
 
@@ -186,6 +186,22 @@ export function evaluateLayerAtTime<T extends Layer>(
         } else if (layer.enterAnim === 'blur') {
           opacity *= e;
           extraBlur += (1 - e) * 28;
+        } else if (layer.enterAnim === 'zoom-blur') {
+          opacity *= e;
+          const s = 1 + (1 - e) * 0.38;
+          width *= s;
+          height *= s;
+          extraBlur += (1 - e) * 26;
+        } else if (layer.enterAnim === 'flip') {
+          opacity *= Math.min(1, p * 2.2);
+          tiltY += (1 - e) * 72;
+          tiltX += (1 - e) * 14;
+        } else if (layer.enterAnim === 'glitch') {
+          const jitter = 1 - e;
+          x += Math.sin(p * 47.0) * jitter * 0.045;
+          y += Math.cos(p * 31.0) * jitter * 0.018;
+          const flicker = p > 0.12 && Math.sin(p * 60.0) > -0.65 ? Math.min(1, p * 2.2) : p * 0.4;
+          opacity *= flicker;
         }
       }
 
@@ -209,6 +225,22 @@ export function evaluateLayerAtTime<T extends Layer>(
         } else if (layer.exitAnim === 'blur') {
           opacity *= e;
           extraBlur += (1 - e) * 28;
+        } else if (layer.exitAnim === 'zoom-blur') {
+          opacity *= e;
+          const s = 1 + (1 - e) * 0.38;
+          width *= s;
+          height *= s;
+          extraBlur += (1 - e) * 26;
+        } else if (layer.exitAnim === 'flip') {
+          opacity *= Math.min(1, p * 2.2);
+          tiltY -= (1 - e) * 72;
+          tiltX -= (1 - e) * 14;
+        } else if (layer.exitAnim === 'glitch') {
+          const jitter = 1 - e;
+          x += Math.sin(p * 47.0) * jitter * 0.045;
+          y += Math.cos(p * 31.0) * jitter * 0.018;
+          const flicker = p > 0.12 && Math.sin(p * 60.0) > -0.65 ? Math.min(1, p * 2.2) : p * 0.4;
+          opacity *= flicker;
         }
       }
     }

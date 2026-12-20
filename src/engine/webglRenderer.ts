@@ -77,7 +77,8 @@ uniform vec4 uGlassTextGlowColor;
 
 uniform vec2 uResolution;
 uniform float uTime;
-uniform vec3 uPost; // x: grain, y: vignette, z: chromatic
+uniform vec3 uPost;  // x: grain, y: vignette, z: chromatic
+uniform vec3 uPost2; // x: ripple (0..100), y: wave (0..100), z: bloom (0..100)
 
 uniform int uShapeCount;
 uniform vec4 uGeom0[${MAX_SHAPES}]; // cx, cy, halfW, halfH (px)
@@ -497,6 +498,21 @@ float hash12(vec2 p) {
 
 void main() {
   vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+
+  // Global Wave Distortion & Concentric Ripple (warps background, glass & shapes cohesively)
+  if (uPost2.y > 0.5) {
+    float wAmt = (uPost2.y / 100.0) * 0.018;
+    uv.x += sin(uv.y * 14.0 + uTime * 2.8) * wAmt;
+    uv.y += cos(uv.x * 11.0 - uTime * 2.2) * wAmt * 0.7;
+  }
+  if (uPost2.x > 0.5) {
+    vec2 dc = uv - 0.5;
+    float aspect = uResolution.x / max(uResolution.y, 1.0);
+    float rDist = length(dc * vec2(aspect, 1.0));
+    float rip = sin(rDist * 34.0 - uTime * 5.2) * exp(-rDist * 2.4) * (uPost2.x / 100.0) * 0.022;
+    uv += normalize(dc + vec2(1e-4)) * rip;
+  }
+  uv = clamp(uv, 0.001, 0.999);
   vec2 px = uv * uResolution;
 
   vec3 col = texture(uBgTex, uv).rgb;
@@ -616,6 +632,14 @@ void main() {
   }
 
   // Post-processing
+  if (uPost2.z > 0.5) {
+    // Scene Glow / Bloom: soft bright-pass halo from blur pyramid + local highlights
+    vec3 bloomTap = 0.55 * texture(uBlur2, uv).rgb + 0.45 * sampleSmoothBlur3(uv);
+    vec3 hiBlur = max(bloomTap - vec3(0.32), vec3(0.0));
+    vec3 hiSelf = max(col - vec3(0.58), vec3(0.0));
+    col += (hiBlur * 1.15 + hiSelf * 0.65) * (uPost2.z / 100.0) * 0.92;
+  }
+
   if (uPost.z > 0.5) {
     vec2 center = uv - 0.5;
     float ca = (uPost.z / 100.0) * 0.004 * length(center);
@@ -796,7 +820,7 @@ export class LiquidWebGLRenderer {
       'uGlassTextTex', 'uGlassTextSoftTex', 'uMaskMediaTex', 'uHasGlassText',
       'uCustomPolyCount', 'uCustomPolyPts',
       'uGlassTextMat0', 'uGlassTextMat1', 'uGlassTextColor', 'uGlassTextGlowColor',
-      'uResolution', 'uTime', 'uPost', 'uShapeCount',
+      'uResolution', 'uTime', 'uPost', 'uPost2', 'uShapeCount',
       'uGeom0', 'uGeom1', 'uGeom2', 'uMat0', 'uMat1', 'uMat2',
       'uColor1', 'uColor2', 'uGlowColor', 'uStrokeColor',
     ];
@@ -1594,6 +1618,7 @@ export class LiquidWebGLRenderer {
     gl.uniform2f(this.loc.uResolution, w, h);
     gl.uniform1f(this.loc.uTime, time);
     gl.uniform3f(this.loc.uPost, scene.post.grain, scene.post.vignette, scene.post.chromatic);
+    gl.uniform3f(this.loc.uPost2, scene.post.ripple ?? 0, scene.post.wave ?? 0, scene.post.bloom ?? 0);
 
     gl.uniform1i(this.loc.uShapeCount, shapes.length);
 

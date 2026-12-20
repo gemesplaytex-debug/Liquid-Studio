@@ -182,6 +182,9 @@ const ANIM_OPTIONS: Array<{ value: EnterExitAnim; label: string }> = [
   { value: 'pop', label: 'Pop (Пружинный зум)' },
   { value: 'slide-up', label: 'Slide Up (Снизу)' },
   { value: 'slide-down', label: 'Slide Down (Сверху)' },
+  { value: 'zoom-blur', label: 'Zoom-Blur (Разлёт)' },
+  { value: 'flip', label: '3D Flip (Разворот)' },
+  { value: 'glitch', label: 'Glitch (Сбой)' },
 ];
 
 export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
@@ -422,6 +425,30 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
                 max={100}
                 unit="%"
                 onChange={(v) => onUpdatePost({ chromatic: v })}
+              />
+              <SliderProp
+                label="Scene Glow (Bloom)"
+                value={post.bloom ?? 0}
+                min={0}
+                max={100}
+                unit="%"
+                onChange={(v) => onUpdatePost({ bloom: v })}
+              />
+              <SliderProp
+                label="Ripple (Водная рябь)"
+                value={post.ripple ?? 0}
+                min={0}
+                max={100}
+                unit="%"
+                onChange={(v) => onUpdatePost({ ripple: v })}
+              />
+              <SliderProp
+                label="Wave Distortion (Волна)"
+                value={post.wave ?? 0}
+                min={0}
+                max={100}
+                unit="%"
+                onChange={(v) => onUpdatePost({ wave: v })}
               />
             </div>
           </>

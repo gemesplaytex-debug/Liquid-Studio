@@ -160,14 +160,14 @@ function sanitizeLayer(raw: unknown, idx: number, warnings: string[]): Layer | n
     parentId: typeof r.parentId === 'string' ? r.parentId : null,
     inTime: num(r.inTime, 0, 0, 600),
     outTime: typeof r.outTime === 'number' && Number.isFinite(r.outTime) ? num(r.outTime, 10, 0.05, 600) : null,
-    enterAnim: (['none', 'fade', 'blur', 'pop', 'slide-up', 'slide-down'].includes(String(r.enterAnim))
+    enterAnim: (['none', 'fade', 'blur', 'pop', 'slide-up', 'slide-down', 'zoom-blur', 'flip', 'glitch'].includes(String(r.enterAnim))
       ? String(r.enterAnim)
       : 'none') as Layer['enterAnim'],
     enterDuration: num(r.enterDuration, 0.5, 0.05, 10),
     enterEasing: (['linear', 'easeInOut', 'easeOutExpo', 'easeOutBack', 'spring'].includes(String(r.enterEasing))
       ? String(r.enterEasing)
       : undefined) as Layer['enterEasing'],
-    exitAnim: (['none', 'fade', 'blur', 'pop', 'slide-up', 'slide-down'].includes(String(r.exitAnim))
+    exitAnim: (['none', 'fade', 'blur', 'pop', 'slide-up', 'slide-down', 'zoom-blur', 'flip', 'glitch'].includes(String(r.exitAnim))
       ? String(r.exitAnim)
       : 'none') as Layer['exitAnim'],
     exitDuration: num(r.exitDuration, 0.4, 0.05, 10),
@@ -445,6 +445,9 @@ export function validateAndNormalizeScene(raw: unknown): SceneValidationResult {
       vignette: num(rawPost.vignette, 30, 0, 100),
       chromatic: num(rawPost.chromatic, 10, 0, 100),
       motionBlur: num(rawPost.motionBlur, 0, 0, 100),
+      ripple: num(rawPost.ripple, 0, 0, 100),
+      wave: num(rawPost.wave, 0, 0, 100),
+      bloom: num(rawPost.bloom, 0, 0, 100),
     },
     siteConfig: {
       ...DEFAULT_SITE_CONFIG,

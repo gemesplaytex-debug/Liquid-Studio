@@ -364,7 +364,7 @@ export function generateStandaloneHTML(
 <meta name="description" content="${esc(config.description)}" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Dela+Gothic+One&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@600;800&family=Montserrat:wght@600;800&family=Oswald:wght@500;700&family=Outfit:wght@500;800&family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@600;800&family=Press+Start+2P&family=Rubik+Mono+One&family=Russo+One&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Unbounded:wght@600;800;900&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Dela+Gothic+One&family=Golos+Text:wght@400;500;600;700;800;900&family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@500;700&family=Manrope:wght@600;800&family=Montserrat:wght@600;800&family=Onest:wght@400;500;600;700;800;900&family=Oswald:wght@500;700&family=Outfit:wght@500;800&family=Playfair+Display:wght@700;800&family=Plus+Jakarta+Sans:wght@600;800&family=Press+Start+2P&family=Rubik+Mono+One&family=Russo+One&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Unbounded:wght@600;800;900&display=swap" rel="stylesheet" />
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
@@ -506,7 +506,7 @@ const fE1=mkFbo(ew,eh,gl.MIRRORED_REPEAT), fE2=mkFbo(ew,eh,gl.MIRRORED_REPEAT);
 const fT1=mkFbo(hw,hh,gl.CLAMP_TO_EDGE), fT2=mkFbo(hw,hh,gl.CLAMP_TO_EDGE);
 
 const L={}, BL={uTex:gl.getUniformLocation(blurProg,'uTex'),uDir:gl.getUniformLocation(blurProg,'uDir')};
-['uBgTex','uBlur1','uBlur2','uBlur3','uGlassTextTex','uGlassTextSoftTex','uMaskMediaTex','uHasGlassText','uCustomPolyCount','uCustomPolyPts','uGlassTextMat0','uGlassTextMat1','uGlassTextColor','uGlassTextGlowColor','uResolution','uTime','uPost','uShapeCount','uGeom0','uGeom1','uGeom2','uMat0','uMat1','uMat2','uColor1','uColor2','uGlowColor','uStrokeColor']
+['uBgTex','uBlur1','uBlur2','uBlur3','uGlassTextTex','uGlassTextSoftTex','uMaskMediaTex','uHasGlassText','uCustomPolyCount','uCustomPolyPts','uGlassTextMat0','uGlassTextMat1','uGlassTextColor','uGlassTextGlowColor','uResolution','uTime','uPost','uPost2','uShapeCount','uGeom0','uGeom1','uGeom2','uMat0','uMat1','uMat2','uColor1','uColor2','uGlowColor','uStrokeColor']
   .forEach(n=>L[n]=gl.getUniformLocation(mainProg,n));
 
 function blurPass(src,dst,dx,dy){
@@ -727,6 +727,9 @@ function evalAllLayers(t){
         else if(l.enterAnim==='slide-up'){o.opacity*=Math.min(1,p*1.8);o.y+=(1-e)*0.08;}
         else if(l.enterAnim==='slide-down'){o.opacity*=Math.min(1,p*1.8);o.y-=(1-e)*0.08;}
         else if(l.enterAnim==='blur'){o.opacity*=e;exBlur+=(1-e)*28;}
+        else if(l.enterAnim==='zoom-blur'){o.opacity*=e;const s=1+(1-e)*0.38;o.width*=s;o.height*=s;exBlur+=(1-e)*26;}
+        else if(l.enterAnim==='flip'){o.opacity*=Math.min(1,p*2.2);o.tiltY=(o.tiltY||0)+(1-e)*72;o.tiltX=(o.tiltX||0)+(1-e)*14;}
+        else if(l.enterAnim==='glitch'){const j=1-e;o.x+=Math.sin(p*47)*j*0.045;o.y+=Math.cos(p*31)*j*0.018;o.opacity*=(p>0.12&&Math.sin(p*60)>-0.65)?Math.min(1,p*2.2):p*0.4;}
       }
       if(l.exitAnim&&l.exitAnim!=='none'&&t>outT-xd){
         const p=(outT-t)/xd, e=ease(p,l.exitEasing||'easeInOut');
@@ -735,6 +738,9 @@ function evalAllLayers(t){
         else if(l.exitAnim==='slide-up'){o.opacity*=e;o.y-=(1-e)*0.08;}
         else if(l.exitAnim==='slide-down'){o.opacity*=e;o.y+=(1-e)*0.08;}
         else if(l.exitAnim==='blur'){o.opacity*=e;exBlur+=(1-e)*28;}
+        else if(l.exitAnim==='zoom-blur'){o.opacity*=e;const s=1+(1-e)*0.38;o.width*=s;o.height*=s;exBlur+=(1-e)*26;}
+        else if(l.exitAnim==='flip'){o.opacity*=Math.min(1,p*2.2);o.tiltY=(o.tiltY||0)-(1-e)*72;o.tiltX=(o.tiltX||0)-(1-e)*14;}
+        else if(l.exitAnim==='glitch'){const j=1-e;o.x+=Math.sin(p*47)*j*0.045;o.y+=Math.cos(p*31)*j*0.018;o.opacity*=(p>0.12&&Math.sin(p*60)>-0.65)?Math.min(1,p*2.2):p*0.4;}
       }
     }
     if(exBlur>0) o.blur=(o.blur||0)+exBlur;
@@ -951,7 +957,7 @@ function loop(now){
     gl.uniform4f(L.uGlassTextMat1,gt.specular,gt.tintOpacity,gt.glow,1.0);
     gl.uniform4f(L.uGlassTextColor,...hexRgb(gt.color),1); gl.uniform4f(L.uGlassTextGlowColor,...hexRgb(gt.glowColor),1);
   }
-  gl.uniform2f(L.uResolution,w,h); gl.uniform1f(L.uTime,simTime); gl.uniform3f(L.uPost,SCENE.post.grain,SCENE.post.vignette,SCENE.post.chromatic);
+  gl.uniform2f(L.uResolution,w,h); gl.uniform1f(L.uTime,simTime); gl.uniform3f(L.uPost,SCENE.post.grain,SCENE.post.vignette,SCENE.post.chromatic); gl.uniform3f(L.uPost2,SCENE.post.ripple||0,SCENE.post.wave||0,SCENE.post.bloom||0);
 
   const sh=ev.filter(l=>l.type==='shape'&&l.visible&&l.opacity>0.002).slice(0,20);
   gl.uniform1i(L.uShapeCount,sh.length);
