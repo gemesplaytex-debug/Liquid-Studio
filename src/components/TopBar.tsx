@@ -40,7 +40,7 @@ interface TopBarProps {
   onOpenSettings: () => void;
 }
 
-export const TopBar: React.FC<TopBarProps> = ({
+export const TopBar: React.FC<TopBarProps> = React.memo(({
   scene,
   mode,
   canUndo,
@@ -237,4 +237,4 @@ export const TopBar: React.FC<TopBarProps> = ({
       </div>
     </header>
   );
-};
+});

@@ -140,7 +140,7 @@ const ANIM_OPTIONS: Array<{ value: EnterExitAnim; label: string }> = [
   { value: 'slide-down', label: 'Slide Down (Сверху)' },
 ];
 
-export const RightInspector: React.FC<RightInspectorProps> = ({
+export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
   scene,
   selectedLayer,
   currentTime,
@@ -1132,4 +1132,4 @@ export const RightInspector: React.FC<RightInspectorProps> = ({
       )}
     </aside>
   );
-};
+});

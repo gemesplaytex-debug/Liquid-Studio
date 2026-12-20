@@ -1,5 +1,14 @@
 # Changelog
 
+## Stage 2 — Preview Performance (2026-12-20)
+- **Переключатель качества превью (`100% / 75% / 50%`) в 1 клик (`src/components/CanvasViewport.tsx`, `src/components/SettingsModal.tsx`, `src/App.tsx`)**: добавлены быстрые кнопки `100% | 75% | 50%` прямо в нижний HUD холста (синхронизированы с `⚙ Настройки` → `Рендер & Холст`). Экспорт PNG и MP4 всегда рендерится в `100%` разрешения.
+- **Убран ререндер React-панелей на каждый кадр (`src/App.tsx`, `src/components/Timeline.tsx`, `TopBar.tsx`, `LeftSidebar.tsx`, `RightInspector.tsx`, `CanvasViewport.tsx`)**: во время воспроизведения плейхед и таймкод на таймлайне обновляются напрямую через DOM-ref (`playheadDomRef`, `timecodeDomRef`) без `setCurrentTime` в `requestAnimationFrame`; панели обёрнуты в `React.memo`; синхронизация React-состояния выполняется только при паузе, перемотке или начале редактирования.
+- **Оптимизация GPU-шейдера и кэширование слоёв / блюр-пирамиды (`src/engine/webglRenderer.ts`)**:
+  - В фрагментном шейдере добавлен ранний выход по расстоянию (`d > maxReach`) и расчёт 4-сэмпльного градиента нормалей только для пикселей внутри фигур и метаболов (`d < 2.0`), что в разы снижает нагрузку на GPU при 10+ слоях Liquid Glass.
+  - 3-уровневая блюр-пирамида (`1/2`, `1/4`, `1/8`) строится 1 раз на сцену, пропускается целиком при отсутствии стеклянных/блюр-слоёв и переиспользуется между кадрами при неизменном фоне.
+  - Добавлено кэширование неизменившегося фона и слоёв `below`, кэширование маски стеклянного текста/SVG (`textMaskCanvas` + `fboTextB`) и кэширование статических фото-масок (`mediaMaskTex`).
+- **FPS-счётчик в углу холста (`src/components/CanvasViewport.tsx`, `src/components/SettingsModal.tsx`, `src/App.tsx`)**: компактная плашка в правом верхнем углу холста (`XX FPS · X.Xms` / `IDLE`) с прямым DOM-обновлением без ререндеров; скрывается/показывается кликом по плашке, кнопкой `FPS` в нижнем HUD холста или в `⚙ Настройки` → `Рендер & Холст`.
+
 ## Stage 1 — Debug & Stability (2026-12-20)
 - **Автоподбор уровня H.264 по разрешению и FPS (`src/engine/exporter.ts`)**: добавлен `getH264CodecCandidates(width, height, fps)` — для `1080p120` выбирается Level 5.1/5.2 (`avc1.640033` / `avc1.640034`), для `4K60` — Level 5.2, для `4K120` — Level 6.0. Где в UI: `TopBar` → `MP4 (60fps/120fps)`.
 - **Логирование WebGL2 GPU и баннер при SwiftShader (`src/engine/webglRenderer.ts`, `src/App.tsx`, `src/components/SettingsModal.tsx`)**: при старте логируется `UNMASKED_RENDERER_WEBGL`; если обнаружен программный рендер (`SwiftShader` / `llvmpipe` / `Microsoft Basic Render`), сверху окна показывается предупреждающий баннер с кнопкой закрытия; также имя GPU выводится в `TopBar` → `⚙ Настройки` → `Рендер & Холст`.

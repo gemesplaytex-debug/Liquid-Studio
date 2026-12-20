@@ -172,6 +172,9 @@ export const App: React.FC = () => {
   }, []);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const playheadDomRef = useRef<HTMLDivElement | null>(null);
+  const timecodeDomRef = useRef<HTMLSpanElement | null>(null);
+  const fpsDomRef = useRef<HTMLDivElement | null>(null);
   const rendererRef = useRef<LiquidWebGLRenderer | null>(null);
   const audioRef = useRef<LiquidAudioEngine>(new LiquidAudioEngine());
   const sceneRef = useRef(scene);
@@ -199,7 +202,9 @@ export const App: React.FC = () => {
   } | null>(null);
 
   sceneRef.current = scene;
-  timeRef.current = currentTime;
+  if (!isPlaying) {
+    timeRef.current = currentTime;
+  }
   isPlayingRef.current = isPlaying;
   autoKeyRef.current = autoKey;
   previewModeRef.current = previewMode;
@@ -342,7 +347,13 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (!isExportingVideo && !isPlaying && !previewMode) {
+      const t0 = performance.now();
       renderNow(scene, currentTime, settings.previewScale);
+      const dtMs = performance.now() - t0;
+      if (fpsDomRef.current) {
+        fpsDomRef.current.textContent = `IDLE · ${dtMs.toFixed(1)}ms`;
+        fpsDomRef.current.style.color = '#94a3b8';
+      }
     }
   }, [scene, currentTime, isPlaying, previewMode, isExportingVideo, settings.previewScale, renderNow]);
 
@@ -350,7 +361,9 @@ export const App: React.FC = () => {
     if ((!isPlaying && !previewMode) || isExportingVideo) return;
     let rafId = 0;
     let lastNow = performance.now();
-    let uiSyncAccum = 0;
+    let fpsFrames = 0;
+    let fpsWindowStart = lastNow;
+    let renderMsSum = 0;
 
     const tick = (now: number) => {
       const dt = Math.max(0, Math.min(0.05, (now - lastNow) / 1000));
@@ -365,14 +378,17 @@ export const App: React.FC = () => {
           rangeEndRef.current = null;
           isPlayingRef.current = false;
           setIsPlaying(false);
+          setCurrentTime(nextT);
         } else if (nextT >= dur) {
           nextT = nextT % dur;
         }
         timeRef.current = nextT;
-        uiSyncAccum += dt;
-        if (uiSyncAccum >= 0.032) {
-          uiSyncAccum = 0;
-          setCurrentTime(nextT);
+        // Direct DOM playhead & timecode updates -> ZERO React re-renders during playback!
+        if (playheadDomRef.current) {
+          playheadDomRef.current.style.left = `${Math.min(100, (nextT / dur) * 100)}%`;
+        }
+        if (timecodeDomRef.current) {
+          timecodeDomRef.current.textContent = `${nextT.toFixed(2)}s`;
         }
       }
 
@@ -440,7 +456,24 @@ export const App: React.FC = () => {
         }
       }
 
+      const rStart = performance.now();
       renderNow(curScene, Math.max(0, timeRef.current), previewScaleRef.current, overrides);
+      renderMsSum += performance.now() - rStart;
+      fpsFrames += 1;
+
+      const elapsed = now - fpsWindowStart;
+      if (elapsed >= 250) {
+        if (fpsDomRef.current) {
+          const fpsVal = Math.round((fpsFrames * 1000) / Math.max(1, elapsed));
+          const avgMs = (renderMsSum / Math.max(1, fpsFrames)).toFixed(1);
+          fpsDomRef.current.textContent = `${fpsVal} FPS · ${avgMs}ms`;
+          fpsDomRef.current.style.color = fpsVal >= 50 ? '#4ade80' : fpsVal >= 30 ? '#fbbf24' : '#f87171';
+        }
+        fpsFrames = 0;
+        renderMsSum = 0;
+        fpsWindowStart = now;
+      }
+
       rafId = requestAnimationFrame(tick);
     };
 
@@ -1173,7 +1206,10 @@ export const App: React.FC = () => {
       if (e.code === 'Space') {
         e.preventDefault();
         rangeEndRef.current = null;
-        setIsPlaying((p) => !p);
+        setIsPlaying((p) => {
+          if (p) setCurrentTime(timeRef.current);
+          return !p;
+        });
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         handleUndo();
@@ -1534,6 +1570,8 @@ export const App: React.FC = () => {
       <CanvasViewport
         scene={scene}
         currentTime={currentTime}
+        timeRef={timeRef}
+        isPlaying={isPlaying}
         selectedId={selectedId}
         previewMode={previewMode}
         pages={scene.pages ?? []}
@@ -1541,10 +1579,16 @@ export const App: React.FC = () => {
         viewportBg={settings.viewportBg}
         snapping={settings.snapping}
         showOutOfBounds={settings.showOutOfBounds}
+        previewScale={settings.previewScale}
+        showFps={settings.showFps}
+        fpsDomRef={fpsDomRef}
         canvasRef={canvasRef}
+        onChangePreviewScale={(previewScale) => handleUpdateSettings({ previewScale })}
+        onToggleFps={() => handleUpdateSettings({ showFps: !settings.showFps })}
         onSelect={setSelectedId}
         onStartEdit={() => {
           setIsPlaying(false);
+          setCurrentTime(timeRef.current);
           pushHistorySnapshot();
         }}
         onUpdateLayerTransform={(id, patch) => updateLayer(id, patch, false)}
@@ -1595,7 +1639,10 @@ export const App: React.FC = () => {
         }}
         onTogglePlay={() => {
           rangeEndRef.current = null;
-          setIsPlaying((p) => !p);
+          setIsPlaying((p) => {
+            if (p) setCurrentTime(timeRef.current);
+            return !p;
+          });
         }}
         onChangeDuration={(duration) => commitScene((prev) => ({ ...prev, duration }))}
         onChangeFps={(fps) => commitScene((prev) => ({ ...prev, fps }))}
@@ -1612,8 +1659,11 @@ export const App: React.FC = () => {
         onUpdateKeyframe={handleUpdateKeyframe}
         onDeleteKeyframe={handleDeleteKeyframe}
         onAddQuickKeyframe={handleAddQuickKeyframe}
+        playheadDomRef={playheadDomRef}
+        timecodeDomRef={timecodeDomRef}
         onStartEdit={() => {
           setIsPlaying(false);
+          setCurrentTime(timeRef.current);
           pushHistorySnapshot();
         }}
       />

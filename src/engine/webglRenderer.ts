@@ -484,20 +484,26 @@ void main() {
 
   vec3 col = texture(uBgTex, uv).rgb;
 
-  // 1) Individual shapes (mergeGroup == 0) with symmetric central-difference normals
+  // 1) Individual shapes (mergeGroup == 0) with distance culling & inside-only central-difference normals
   for (int i = 0; i < ${MAX_SHAPES}; i++) {
     if (i >= uShapeCount) break;
     int mg = int(uGeom2[i].y + 0.5);
     if (mg != 0) continue;
     float d = evalShapeSDF(i, px);
-    float eps = 2.0;
-    float dx = evalShapeSDF(i, px + vec2(eps, 0.0)) - evalShapeSDF(i, px - vec2(eps, 0.0));
-    float dy = evalShapeSDF(i, px + vec2(0.0, eps)) - evalShapeSDF(i, px - vec2(0.0, eps));
+    float maxReach = max(uMat2[i].x * 5.0 + 48.0, 56.0);
+    if (d > maxReach) continue;
+    vec2 grad = vec2(0.0, -1.0);
+    if (d < 2.0) {
+      float eps = 2.0;
+      float dx = evalShapeSDF(i, px + vec2(eps, 0.0)) - evalShapeSDF(i, px - vec2(eps, 0.0));
+      float dy = evalShapeSDF(i, px + vec2(0.0, eps)) - evalShapeSDF(i, px - vec2(0.0, eps));
+      grad = vec2(dx, dy);
+    }
     ShadeParams sp = makeParams(i, px);
-    col = shadeObject(col, uv, px, d, vec2(dx, dy), sp);
+    col = shadeObject(col, uv, px, d, grad, sp);
   }
 
-  // 2) Merged metaball groups (mergeGroup == 1..4)
+  // 2) Merged metaball groups (mergeGroup == 1..4) with inside-only gradient evaluation
   for (int g = 1; g <= 4; g++) {
     float d = 1e6;
     bool hasAny = false;
@@ -522,10 +528,17 @@ void main() {
     }
 
     if (hasAny) {
-      float eps = 2.2;
-      float dx = evalGroupSDF(g, px + vec2(eps, 0.0)) - evalGroupSDF(g, px - vec2(eps, 0.0));
-      float dy = evalGroupSDF(g, px + vec2(0.0, eps)) - evalGroupSDF(g, px - vec2(0.0, eps));
-      col = shadeObject(col, uv, px, d, vec2(dx, dy), accP);
+      float maxReach = max(accP.glow * 5.0 + 48.0, 56.0);
+      if (d <= maxReach) {
+        vec2 grad = vec2(0.0, -1.0);
+        if (d < 2.0) {
+          float eps = 2.2;
+          float dx = evalGroupSDF(g, px + vec2(eps, 0.0)) - evalGroupSDF(g, px - vec2(eps, 0.0));
+          float dy = evalGroupSDF(g, px + vec2(0.0, eps)) - evalGroupSDF(g, px - vec2(0.0, eps));
+          grad = vec2(dx, dy);
+        }
+        col = shadeObject(col, uv, px, d, grad, accP);
+      }
     }
   }
 
@@ -695,6 +708,10 @@ export class LiquidWebGLRenderer {
   private videoCache = new Map<string, HTMLVideoElement>();
   private loc: Record<string, WebGLUniformLocation | null> = {};
   private blurLoc: Record<string, WebGLUniformLocation | null> = {};
+  private lastBgCacheKey = '';
+  private lastGlassTextCacheKey = '';
+  private lastMediaMaskCacheKey = '';
+  private blurPyramidValid = false;
 
   constructor() {
     this.glCanvas = document.createElement('canvas');
@@ -827,6 +844,10 @@ export class LiquidWebGLRenderer {
 
     this.fboBaseW = w;
     this.fboBaseH = h;
+    this.lastBgCacheKey = '';
+    this.lastGlassTextCacheKey = '';
+    this.lastMediaMaskCacheKey = '';
+    this.blurPyramidValid = false;
   }
 
   private runBlurPass(srcTex: WebGLTexture, dst: FboTarget, dirX: number, dirY: number) {
@@ -1263,57 +1284,10 @@ export class LiquidWebGLRenderer {
 
     const evaluatedLayers: Layer[] = evaluateSceneLayers(scene, time, overrides, audioEnergy);
 
-    // Pass 0: Draw background + below-glass solid texts, SVGs, images & videos
-    this.bgCtx.save();
-    this.bgCtx.scale(renderScale, renderScale);
-    this.drawBackground(this.bgCtx, scene, scene.width, scene.height, time);
-    for (const layer of evaluatedLayers) {
-      if ((layer.type === 'text' || layer.type === 'svg') && layer.material === 'solid' && layer.layerOrder === 'below') {
-        this.draw2DLayer(this.bgCtx, layer, scene.width, scene.height, time);
-      } else if ((layer.type === 'image' || layer.type === 'video') && layer.layerOrder === 'below') {
-        this.draw2DLayer(this.bgCtx, layer, scene.width, scene.height, time);
-      }
-    }
-    this.bgCtx.restore();
+    const shapes = evaluatedLayers
+      .filter((l): l is ShapeLayer => l.type === 'shape' && l.visible && l.opacity > 0.001)
+      .slice(0, MAX_SHAPES);
 
-    const gl = this.gl;
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.bgTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.bgCanvas);
-
-    // Pass 0.5: Build silky 3-level Gaussian Blur pyramid from uBgTex
-    this.buildBlurPyramid();
-
-    // Pass 0.65: Media Clipping Mask Texture (for shapes with material === 'media-mask')
-    const maskShape = evaluatedLayers.find(
-      (l): l is ShapeLayer => l.type === 'shape' && l.visible && l.material === 'media-mask' && !!l.maskMediaSrc
-    );
-    if (maskShape && maskShape.maskMediaSrc) {
-      this.mediaMaskCtx.fillStyle = '#0f1117';
-      this.mediaMaskCtx.fillRect(0, 0, w, h);
-      if (maskShape.maskMediaType === 'video') {
-        const vid = this.getVideo(maskShape.maskMediaSrc, time, true);
-        if (vid && vid.videoWidth > 0) {
-          const sc = Math.max(w / vid.videoWidth, h / vid.videoHeight);
-          const dw = vid.videoWidth * sc;
-          const dh = vid.videoHeight * sc;
-          this.mediaMaskCtx.drawImage(vid, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
-        }
-      } else {
-        const img = this.getImage(maskShape.maskMediaSrc);
-        if (img) {
-          const sc = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-          const dw = img.naturalWidth * sc;
-          const dh = img.naturalHeight * sc;
-          this.mediaMaskCtx.drawImage(img, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
-        }
-      }
-      gl.activeTexture(gl.TEXTURE6);
-      gl.bindTexture(gl.TEXTURE_2D, this.mediaMaskTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.mediaMaskCanvas);
-    }
-
-    // Pass 0.75: Check for Liquid-Glass / Frosted Text & SVG layers
     const glassTexts = evaluatedLayers.filter(
       (l): l is TextLayer | SvgLayer =>
         (l.type === 'text' || l.type === 'svg') &&
@@ -1322,21 +1296,120 @@ export class LiquidWebGLRenderer {
         l.opacity > 0.001
     );
     const hasGlassText = glassTexts.length > 0;
-    if (hasGlassText) {
-      this.textMaskCtx.clearRect(0, 0, w, h);
-      this.textMaskCtx.save();
-      this.textMaskCtx.scale(renderScale, renderScale);
-      for (const gt of glassTexts) {
-        this.draw2DLayer(this.textMaskCtx, gt, scene.width, scene.height, time, true);
+    const needsBlurPyramid =
+      hasGlassText || shapes.some((s) => s.material === 'liquid-glass' || s.material === 'frosted');
+
+    // Pass 0: Cached Background + below-glass 2D layers (rebuilt only when changed!)
+    const belowLayers = evaluatedLayers.filter(
+      (l): l is TextLayer | SvgLayer | ImageLayer | VideoLayer =>
+        l.visible &&
+        l.opacity > 0.001 &&
+        (((l.type === 'text' || l.type === 'svg') && l.material === 'solid' && l.layerOrder === 'below') ||
+          ((l.type === 'image' || l.type === 'video') && l.layerOrder === 'below'))
+    );
+    const bg = scene.background;
+    const bgIsDynamic =
+      bg.kind === 'video' ||
+      (bg.animated && bg.kind !== 'solid' && bg.kind !== 'image') ||
+      belowLayers.some((l) => l.type === 'video') ||
+      (bg.kind === 'image' && !!bg.imageSrc && !this.getImage(bg.imageSrc)) ||
+      belowLayers.some(
+        (l) =>
+          (l.type === 'image' && !this.getImage(l.src)) ||
+          (l.type === 'svg' && !this.getImage(l.svgDataUrl))
+      );
+
+    let bgCacheKey = '';
+    if (!bgIsDynamic) {
+      bgCacheKey = `${w}x${h}|${bg.kind}|${bg.color1}|${bg.color2}|${bg.color3}|${bg.angle}|${bg.showGrid}|${bg.gridOpacity}|${bg.imageSrc ?? ''}|`;
+      for (const l of belowLayers) {
+        bgCacheKey += `${l.id}:${l.x.toFixed(4)},${l.y.toFixed(4)},${l.width.toFixed(1)},${l.height.toFixed(1)},${l.rotation.toFixed(2)},${l.opacity.toFixed(3)},${l.type === 'text' ? `${l.text}|${l.fontSize}|${l.color}|${l.blur}|${l.glow}|${l.fontFamily}` : l.type === 'image' ? `${l.src}|${l.cornerRadius}|${l.blur}` : l.type === 'svg' ? `${l.svgDataUrl}|${l.color}|${l.blur}` : ''};`;
       }
-      this.textMaskCtx.restore();
+    }
 
-      gl.activeTexture(gl.TEXTURE4);
-      gl.bindTexture(gl.TEXTURE_2D, this.glassTextTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textMaskCanvas);
+    const gl = this.gl;
+    const bgDirty = bgIsDynamic || bgCacheKey !== this.lastBgCacheKey;
+    if (bgDirty) {
+      this.bgCtx.save();
+      this.bgCtx.scale(renderScale, renderScale);
+      this.drawBackground(this.bgCtx, scene, scene.width, scene.height, time);
+      for (const layer of belowLayers) {
+        this.draw2DLayer(this.bgCtx, layer, scene.width, scene.height, time);
+      }
+      this.bgCtx.restore();
 
-      this.runBlurPass(this.glassTextTex, this.fboTextA, 1.8, 0.0);
-      this.runBlurPass(this.fboTextA.tex, this.fboTextB, 0.0, 1.8);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, this.bgTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.bgCanvas);
+      this.lastBgCacheKey = bgCacheKey;
+      this.blurPyramidValid = false;
+    }
+
+    // Pass 0.5: Build silky 3-level Gaussian Blur pyramid ONCE per scene change (not per shape!)
+    if (needsBlurPyramid && !this.blurPyramidValid) {
+      this.buildBlurPyramid();
+      this.blurPyramidValid = true;
+    }
+
+    // Pass 0.65: Media Clipping Mask Texture (cached for static image masks!)
+    const maskShape = evaluatedLayers.find(
+      (l): l is ShapeLayer => l.type === 'shape' && l.visible && l.material === 'media-mask' && !!l.maskMediaSrc
+    );
+    if (maskShape && maskShape.maskMediaSrc) {
+      const isVidMask = maskShape.maskMediaType === 'video';
+      const imgReady = !isVidMask ? this.getImage(maskShape.maskMediaSrc) : null;
+      const maskKey = !isVidMask && imgReady ? `${w}x${h}|${maskShape.maskMediaSrc}` : '';
+      if (isVidMask || !maskKey || maskKey !== this.lastMediaMaskCacheKey) {
+        this.mediaMaskCtx.fillStyle = '#0f1117';
+        this.mediaMaskCtx.fillRect(0, 0, w, h);
+        if (isVidMask) {
+          const vid = this.getVideo(maskShape.maskMediaSrc, time, true);
+          if (vid && vid.videoWidth > 0) {
+            const sc = Math.max(w / vid.videoWidth, h / vid.videoHeight);
+            const dw = vid.videoWidth * sc;
+            const dh = vid.videoHeight * sc;
+            this.mediaMaskCtx.drawImage(vid, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+          }
+        } else if (imgReady) {
+          const sc = Math.max(w / imgReady.naturalWidth, h / imgReady.naturalHeight);
+          const dw = imgReady.naturalWidth * sc;
+          const dh = imgReady.naturalHeight * sc;
+          this.mediaMaskCtx.drawImage(imgReady, (w - dw) * 0.5, (h - dh) * 0.5, dw, dh);
+        }
+        gl.activeTexture(gl.TEXTURE6);
+        gl.bindTexture(gl.TEXTURE_2D, this.mediaMaskTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.mediaMaskCanvas);
+        this.lastMediaMaskCacheKey = maskKey;
+      }
+    }
+
+    // Pass 0.75: Cached Liquid-Glass / Frosted Text & SVG mask + soft map
+    if (hasGlassText) {
+      const svgPending = glassTexts.some((gt) => gt.type === 'svg' && !this.getImage(gt.svgDataUrl));
+      let gtKey = '';
+      if (!svgPending) {
+        gtKey = `${w}x${h}|`;
+        for (const gt of glassTexts) {
+          gtKey += `${gt.id}:${gt.x.toFixed(4)},${gt.y.toFixed(4)},${gt.width.toFixed(1)},${gt.height.toFixed(1)},${gt.rotation.toFixed(2)},${gt.opacity.toFixed(3)},${gt.type === 'text' ? `${gt.text}|${gt.fontSize}|${gt.fontFamily}|${gt.letterSpacing}` : gt.svgDataUrl};`;
+        }
+      }
+      if (svgPending || gtKey !== this.lastGlassTextCacheKey) {
+        this.textMaskCtx.clearRect(0, 0, w, h);
+        this.textMaskCtx.save();
+        this.textMaskCtx.scale(renderScale, renderScale);
+        for (const gt of glassTexts) {
+          this.draw2DLayer(this.textMaskCtx, gt, scene.width, scene.height, time, true);
+        }
+        this.textMaskCtx.restore();
+
+        gl.activeTexture(gl.TEXTURE4);
+        gl.bindTexture(gl.TEXTURE_2D, this.glassTextTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.textMaskCanvas);
+
+        this.runBlurPass(this.glassTextTex, this.fboTextA, 1.8, 0.0);
+        this.runBlurPass(this.fboTextA.tex, this.fboTextB, 0.0, 1.8);
+        this.lastGlassTextCacheKey = gtKey;
+      }
     }
 
     // Pass 1: Main WebGL2 SDF + Metaballs + Liquid Glass + Glass Text + Media Mask
@@ -1413,10 +1486,6 @@ export class LiquidWebGLRenderer {
     gl.uniform2f(this.loc.uResolution, w, h);
     gl.uniform1f(this.loc.uTime, time);
     gl.uniform3f(this.loc.uPost, scene.post.grain, scene.post.vignette, scene.post.chromatic);
-
-    const shapes = evaluatedLayers
-      .filter((l): l is ShapeLayer => l.type === 'shape' && l.visible && l.opacity > 0.001)
-      .slice(0, MAX_SHAPES);
 
     gl.uniform1i(this.loc.uShapeCount, shapes.length);
 
@@ -1612,6 +1681,10 @@ export class LiquidWebGLRenderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, emptyPx);
     gl.bindTexture(gl.TEXTURE_2D, this.mediaMaskTex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, emptyPx);
+    this.lastBgCacheKey = '';
+    this.lastGlassTextCacheKey = '';
+    this.lastMediaMaskCacheKey = '';
+    this.blurPyramidValid = false;
     // Force FBO reallocation on next frame if scene resolution changed
     if (this.fboBaseW !== scene.width || this.fboBaseH !== scene.height) {
       this.deleteFbo(this.fboHalfA);

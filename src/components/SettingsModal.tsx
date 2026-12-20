@@ -19,6 +19,7 @@ export interface AppSettings {
   viewportBg: ViewportBgStyle;
   snapping: boolean;
   showOutOfBounds: boolean;
+  showFps: boolean;
   autoSave: boolean;
 }
 
@@ -27,6 +28,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   viewportBg: 'dots',
   snapping: true,
   showOutOfBounds: true,
+  showFps: true,
   autoSave: true,
 };
 
@@ -221,6 +223,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   />
                   <span className="prop-label" style={{ color: 'var(--text-primary)' }}>
                     {t('Показывать пунктирные контуры объектов за холстом', 'Show dashed outlines for off-canvas layers')}
+                  </span>
+                </label>
+
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={settings.showFps}
+                    onChange={(e) => onUpdateSettings({ showFps: e.target.checked })}
+                  />
+                  <span className="prop-label" style={{ color: 'var(--text-primary)' }}>
+                    {t('Показывать FPS-счётчик в углу холста', 'Show FPS counter in viewport corner')}
                   </span>
                 </label>
               </div>

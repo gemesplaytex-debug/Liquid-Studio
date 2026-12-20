@@ -8,6 +8,8 @@ import { ViewportBgStyle } from './SettingsModal';
 interface CanvasViewportProps {
   scene: SceneState;
   currentTime: number;
+  timeRef: React.RefObject<number>;
+  isPlaying: boolean;
   selectedId: string | null;
   previewMode: boolean;
   pages: ScenePage[];
@@ -15,7 +17,12 @@ interface CanvasViewportProps {
   viewportBg: ViewportBgStyle;
   snapping: boolean;
   showOutOfBounds: boolean;
+  previewScale: 0.5 | 0.75 | 1;
+  showFps: boolean;
+  fpsDomRef: React.RefObject<HTMLDivElement | null>;
   canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  onChangePreviewScale: (scale: 0.5 | 0.75 | 1) => void;
+  onToggleFps: () => void;
   onSelect: (id: string | null) => void;
   onStartEdit: () => void;
   onUpdateLayerTransform: (
@@ -62,9 +69,11 @@ type DragMode =
       layerRot: number;
     };
 
-export const CanvasViewport: React.FC<CanvasViewportProps> = ({
+export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
   scene,
   currentTime,
+  timeRef,
+  isPlaying,
   selectedId,
   previewMode,
   pages,
@@ -72,7 +81,12 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
   viewportBg,
   snapping,
   showOutOfBounds,
+  previewScale,
+  showFps,
+  fpsDomRef,
   canvasRef,
+  onChangePreviewScale,
+  onToggleFps,
   onSelect,
   onStartEdit,
   onUpdateLayerTransform,
@@ -129,9 +143,10 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
     const { nx, ny } = clientToNorm(clientX, clientY);
     const px = nx * scene.width;
     const py = ny * scene.height;
+    const liveLayers = isPlaying ? evaluateSceneLayers(scene, timeRef.current) : evaluatedLayers;
 
-    for (let i = evaluatedLayers.length - 1; i >= 0; i--) {
-      const l = evaluatedLayers[i];
+    for (let i = liveLayers.length - 1; i >= 0; i--) {
+      const l = liveLayers[i];
       if (!l.visible || l.locked) continue;
       const { cx, cy } = getLayerCenterPx(l, scene.width, scene.height);
       const rad = (-l.rotation * Math.PI) / 180;
@@ -337,6 +352,32 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       onMouseMove={handleStageMouseMove}
       onMouseUp={handleStageMouseUp}
     >
+      {/* Floating FPS Counter (direct DOM update, zero React re-renders) */}
+      {showFps && (
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={onToggleFps}
+          title={t('Кликни чтобы скрыть FPS-счётчик', 'Click to hide FPS counter')}
+          style={{
+            position: 'absolute',
+            top: 10,
+            right: 12,
+            zIndex: 16,
+            padding: '3px 8px',
+            borderRadius: 5,
+            background: 'rgba(20, 21, 25, 0.88)',
+            border: '1px solid var(--border)',
+            fontFamily: 'var(--font-mono)',
+            fontSize: 10.5,
+            color: '#93c5fd',
+            cursor: 'pointer',
+            userSelect: 'none',
+          }}
+        >
+          <span ref={fpsDomRef}>-- FPS</span>
+        </div>
+      )}
+
       {/* Floating Pages / Magic Move Bar */}
       <div className="pages-bar" onMouseDown={(e) => e.stopPropagation()}>
         {pages.map((pg) => {
@@ -425,7 +466,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
             );
           })}
 
-        {!previewMode && selectedLayer && selectedLayer.visible && selCenter && (
+        {!previewMode && !isPlaying && selectedLayer && selectedLayer.visible && selCenter && (
           <>
             {/* Anchor point indicator */}
             <div
@@ -525,6 +566,45 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
           {scene.width}×{scene.height} · {scene.fps}fps
         </span>
         <div className="divider-v" style={{ height: 12 }} />
+        {/* 1-click Preview Resolution Quality (Export is always 100%) */}
+        <div
+          style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}
+          title={t('Качество превью (экспорт PNG/MP4 всегда 100%)', 'Preview resolution (PNG/MP4 export is always 100%)')}
+        >
+          {([1, 0.75, 0.5] as Array<1 | 0.75 | 0.5>).map((q) => (
+            <button
+              key={q}
+              className="icon-mini"
+              style={{
+                width: 'auto',
+                padding: '0 5px',
+                fontSize: 10,
+                fontFamily: 'var(--font-mono)',
+                background: previewScale === q ? 'var(--accent)' : 'transparent',
+                color: previewScale === q ? '#fff' : 'var(--text-secondary)',
+              }}
+              onClick={() => onChangePreviewScale(q)}
+            >
+              {Math.round(q * 100)}%
+            </button>
+          ))}
+        </div>
+        <div className="divider-v" style={{ height: 12 }} />
+        <button
+          className="icon-mini"
+          style={{
+            width: 'auto',
+            padding: '0 5px',
+            fontSize: 10,
+            fontFamily: 'var(--font-mono)',
+            color: showFps ? '#93c5fd' : 'var(--text-muted)',
+          }}
+          onClick={onToggleFps}
+          title={t('Показать / скрыть FPS-счётчик', 'Toggle FPS counter')}
+        >
+          FPS
+        </button>
+        <div className="divider-v" style={{ height: 12 }} />
         <button
           className="icon-mini"
           onClick={() => setZoomMul((z) => Math.max(0.4, +(z - 0.15).toFixed(2)))}
@@ -546,4 +626,4 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = ({
       </div>
     </main>
   );
-};
+});

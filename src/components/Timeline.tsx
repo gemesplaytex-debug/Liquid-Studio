@@ -41,6 +41,8 @@ interface TimelineProps {
   onDeleteKeyframe: (layerId: string, prop: AnimatableProp, kfId: string) => void;
   onAddQuickKeyframe: (layerId: string) => void;
   onStartEdit?: () => void;
+  playheadDomRef?: React.RefObject<HTMLDivElement | null>;
+  timecodeDomRef?: React.RefObject<HTMLSpanElement | null>;
 }
 
 const PROP_NAMES: Record<AnimatableProp, string> = {
@@ -59,7 +61,7 @@ const PROP_NAMES: Record<AnimatableProp, string> = {
   mergeStrength: 'Слипание',
 };
 
-export const Timeline: React.FC<TimelineProps> = ({
+export const Timeline: React.FC<TimelineProps> = React.memo(({
   layers,
   selectedLayerId,
   currentTime,
@@ -81,6 +83,8 @@ export const Timeline: React.FC<TimelineProps> = ({
   onDeleteKeyframe,
   onAddQuickKeyframe,
   onStartEdit,
+  playheadDomRef,
+  timecodeDomRef,
 }) => {
   const tracksRef = useRef<HTMLDivElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -222,7 +226,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           </button>
 
           <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12, marginLeft: 4 }}>
-            {currentTime.toFixed(2)}s{' '}
+            <span ref={timecodeDomRef}>{currentTime.toFixed(2)}s</span>{' '}
             <span style={{ color: 'var(--text-muted)' }}>/ {duration}s</span>
           </span>
 
@@ -444,6 +448,7 @@ export const Timeline: React.FC<TimelineProps> = ({
           </div>
 
           <div
+            ref={playheadDomRef}
             className="playhead"
             style={{ left: `${Math.min(100, (currentTime / duration) * 100)}%` }}
           />
@@ -597,4 +602,4 @@ export const Timeline: React.FC<TimelineProps> = ({
       )}
     </section>
   );
-};
+});

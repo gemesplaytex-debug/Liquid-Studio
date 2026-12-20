@@ -51,7 +51,7 @@ interface LeftSidebarProps {
   onDelete: (id: string) => void;
 }
 
-export const LeftSidebar: React.FC<LeftSidebarProps> = ({
+export const LeftSidebar: React.FC<LeftSidebarProps> = React.memo(({
   layers,
   groups,
   selectedId,
@@ -460,4 +460,4 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
       </div>
     </aside>
   );
-};
+});
