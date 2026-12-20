@@ -164,10 +164,16 @@ function sanitizeLayer(raw: unknown, idx: number, warnings: string[]): Layer | n
       ? String(r.enterAnim)
       : 'none') as Layer['enterAnim'],
     enterDuration: num(r.enterDuration, 0.5, 0.05, 10),
+    enterEasing: (['linear', 'easeInOut', 'easeOutExpo', 'easeOutBack', 'spring'].includes(String(r.enterEasing))
+      ? String(r.enterEasing)
+      : undefined) as Layer['enterEasing'],
     exitAnim: (['none', 'fade', 'blur', 'pop', 'slide-up', 'slide-down'].includes(String(r.exitAnim))
       ? String(r.exitAnim)
       : 'none') as Layer['exitAnim'],
     exitDuration: num(r.exitDuration, 0.4, 0.05, 10),
+    exitEasing: (['linear', 'easeInOut', 'easeOutExpo', 'easeOutBack', 'spring'].includes(String(r.exitEasing))
+      ? String(r.exitEasing)
+      : undefined) as Layer['exitEasing'],
     x: num(r.x, 0.5, -2, 3),
     y: num(r.y, 0.5, -2, 3),
     anchorX: num(r.anchorX, 0.5, 0, 1),
@@ -393,6 +399,10 @@ export function validateAndNormalizeScene(raw: unknown): SceneValidationResult {
         .map((p, i): ScenePage => ({
           id: str(p.id, nextId('page')),
           name: str(p.name, `Экран ${i + 1}`),
+          transitionKind: (['magic-move', 'fade', 'slide-left', 'zoom', 'instant'].includes(String(p.transitionKind))
+            ? String(p.transitionKind)
+            : 'magic-move') as ScenePage['transitionKind'],
+          transitionDuration: num(p.transitionDuration, 0.55, 0.1, 3),
           snapshots:
             p.snapshots && typeof p.snapshots === 'object' && !Array.isArray(p.snapshots)
               ? (p.snapshots as Record<string, PageLayerSnapshot>)

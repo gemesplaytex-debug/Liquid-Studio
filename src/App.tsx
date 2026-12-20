@@ -7,6 +7,7 @@ import {
   DragAxis,
   Keyframe,
   Layer,
+  PageTransitionKind,
   ScenePage,
   SceneState,
   ShapeKind,
@@ -187,6 +188,7 @@ export const App: React.FC = () => {
   previewScaleRef.current = settings.previewScale;
 
   const previewPhysRef = useRef<Record<string, PreviewLayerPhysics>>({});
+  const previewDampRateRef = useRef<number>(11);
   const previewPointerRef = useRef({ x: 0.5, y: 0.5, active: false });
   const previewDragRef = useRef<{
     id: string;
@@ -395,7 +397,7 @@ export const App: React.FC = () => {
       let overrides: Record<string, InteractiveRuntimeOverride> | undefined;
       if (previewModeRef.current) {
         overrides = {};
-        const damp = 1 - Math.exp(-11 * Math.max(dt, 0.001));
+        const damp = 1 - Math.exp(-previewDampRateRef.current * Math.max(dt, 0.001));
         const ptr = previewPointerRef.current;
         for (const l of curScene.layers) {
           const st = ensurePhys(l.id);
@@ -540,29 +542,72 @@ export const App: React.FC = () => {
     return null;
   };
 
-  const applyMagicMoveToPage = useCallback((targetPageId: string) => {
-    const curScene = sceneRef.current;
-    const pg = (curScene.pages ?? []).find((p) => p.id === targetPageId);
-    if (!pg || !pg.snapshots) return;
-    setPreviewPageId(targetPageId);
-    for (const ly of curScene.layers) {
-      const snap = pg.snapshots[ly.id];
-      if (!snap) continue;
-      const ls = ensurePhys(ly.id);
-      ls.tDx = snap.x - ly.x;
-      ls.tDy = snap.y - ly.y;
-      ls.tScaleX = snap.width / Math.max(1, ly.width);
-      ls.tScaleY = snap.height / Math.max(1, ly.height);
-      ls.tDRot = snap.rotation - ly.rotation;
-      ls.tTiltX = (snap.tiltX ?? 0) - (ly.tiltX ?? 0);
-      ls.tTiltY = (snap.tiltY ?? 0) - (ly.tiltY ?? 0);
-      ls.tOpMul = snap.visible ? snap.opacity / Math.max(0.01, ly.opacity) : 0;
-      if (typeof snap.cornerRadius === 'number') {
-        ls.targetCornerRadius = snap.cornerRadius;
-        ls.tCrMix = 1;
+  const applyMagicMoveToPage = useCallback(
+    (
+      targetPageId: string,
+      overrideKind?: PageTransitionKind,
+      overrideDuration?: number
+    ) => {
+      const curScene = sceneRef.current;
+      const pg = (curScene.pages ?? []).find((p) => p.id === targetPageId);
+      if (!pg || !pg.snapshots) return;
+      const pKind: PageTransitionKind = overrideKind ?? pg.transitionKind ?? 'magic-move';
+      const pDur = Math.max(0.1, overrideDuration ?? pg.transitionDuration ?? 0.55);
+      previewDampRateRef.current = Math.max(2.5, Math.min(40, 6.0 / pDur));
+      setPreviewPageId(targetPageId);
+
+      for (const ly of curScene.layers) {
+        const snap = pg.snapshots[ly.id];
+        if (!snap) continue;
+        const ls = ensurePhys(ly.id);
+        ls.tDx = snap.x - ly.x;
+        ls.tDy = snap.y - ly.y;
+        ls.tScaleX = snap.width / Math.max(1, ly.width);
+        ls.tScaleY = snap.height / Math.max(1, ly.height);
+        ls.tDRot = snap.rotation - ly.rotation;
+        ls.tTiltX = (snap.tiltX ?? 0) - (ly.tiltX ?? 0);
+        ls.tTiltY = (snap.tiltY ?? 0) - (ly.tiltY ?? 0);
+        ls.tOpMul = snap.visible ? snap.opacity / Math.max(0.01, ly.opacity) : 0;
+        if (typeof snap.cornerRadius === 'number') {
+          ls.targetCornerRadius = snap.cornerRadius;
+          ls.tCrMix = 1;
+        }
+        if (pKind === 'instant') {
+          ls.dx = ls.tDx;
+          ls.dy = ls.tDy;
+          ls.scaleX = ls.tScaleX;
+          ls.scaleY = ls.tScaleY;
+          ls.dRot = ls.tDRot;
+          ls.dTiltX = ls.tTiltX;
+          ls.dTiltY = ls.tTiltY;
+          ls.opMul = ls.tOpMul;
+          ls.crMix = ls.tCrMix;
+        } else if (pKind === 'fade') {
+          ls.dx = ls.tDx;
+          ls.dy = ls.tDy;
+          ls.scaleX = ls.tScaleX;
+          ls.scaleY = ls.tScaleY;
+          ls.dRot = ls.tDRot;
+          ls.opMul = 0;
+        } else if (pKind === 'slide-left') {
+          ls.dx = ls.tDx + 0.26;
+          ls.dy = ls.tDy;
+          ls.scaleX = ls.tScaleX;
+          ls.scaleY = ls.tScaleY;
+          ls.dRot = ls.tDRot;
+          ls.opMul = 0;
+        } else if (pKind === 'zoom') {
+          ls.dx = ls.tDx;
+          ls.dy = ls.tDy;
+          ls.scaleX = ls.tScaleX * 0.84;
+          ls.scaleY = ls.tScaleY * 0.84;
+          ls.dRot = ls.tDRot;
+          ls.opMul = 0;
+        }
       }
-    }
-  }, []);
+    },
+    []
+  );
 
   const runPreviewSteps = (owner: Layer, activeState: boolean) => {
     const steps = owner.interaction?.steps ?? [];
@@ -582,7 +627,7 @@ export const App: React.FC = () => {
         } else if (st.action === 'open-url' && st.url) {
           window.open(st.url, '_blank');
         } else if (st.action === 'switch-page' && st.targetPageId) {
-          applyMagicMoveToPage(st.targetPageId);
+          applyMagicMoveToPage(st.targetPageId, st.pageTransition, st.pageTransitionDuration);
         } else if (st.action === 'show') {
           targetPhys.tOpMul = 1;
           targetPhys.tScaleX = 1;
@@ -1084,12 +1129,21 @@ export const App: React.FC = () => {
     try {
       const data = await audioRef.current.loadFile(file);
       setAudioTrack(data);
+      showNotice(
+        'info',
+        `Аудио «${data.name}» загружено (${data.duration.toFixed(1)}s, битов: ${data.beatMarkers.length}).`,
+        4500
+      );
       if (isPlayingRef.current) {
         audioRef.current.playFrom(timeRef.current);
       }
     } catch (err) {
-      alert(`Ошибка декодирования аудио: ${err instanceof Error ? err.message : String(err)}`);
+      showNotice('error', `Ошибка декодирования аудио: ${err instanceof Error ? err.message : String(err)}`);
     }
+  }, [showNotice]);
+
+  const handleSetAudioVolume = useCallback((vol: number) => {
+    audioRef.current.setVolume(vol);
   }, []);
 
   const handleClearAudio = useCallback(() => {
@@ -1306,6 +1360,19 @@ export const App: React.FC = () => {
       false
     );
   }, [commitScene]);
+
+  const handleUpdatePageTransition = useCallback(
+    (pageId: string, patch: Partial<Pick<ScenePage, 'transitionKind' | 'transitionDuration'>>) => {
+      commitScene(
+        (prev) => ({
+          ...prev,
+          pages: (prev.pages ?? []).map((p) => (p.id === pageId ? { ...p, ...patch } : p)),
+        }),
+        false
+      );
+    },
+    [commitScene]
+  );
 
   const handleAddPage = useCallback(() => {
     commitScene((prev) => {
@@ -1596,6 +1663,7 @@ export const App: React.FC = () => {
         onSwitchPage={handleSwitchPage}
         onAddPage={handleAddPage}
         onDeletePage={handleDeletePage}
+        onUpdatePageTransition={handleUpdatePageTransition}
         onPreviewPointerDown={handlePreviewPointerDown}
         onPreviewPointerMove={handlePreviewPointerMove}
         onPreviewPointerUp={handlePreviewPointerUp}
@@ -1630,6 +1698,7 @@ export const App: React.FC = () => {
         audioTrack={audioTrack}
         onUploadAudio={handleUploadAudio}
         onClearAudio={handleClearAudio}
+        onSetAudioVolume={handleSetAudioVolume}
         onToggleAutoKey={() => setAutoKey((a) => !a)}
         onSeek={(t) => {
           setIsPlaying(false);

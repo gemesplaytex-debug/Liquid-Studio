@@ -538,7 +538,7 @@ SCENE.layers.forEach(l => {
 });
 
 const hiddenGroups = new Set((SCENE.groups||[]).filter(g=>!g.visible).map(g=>g.id));
-let playing = AUTO_PLAY, simTime = 0, targetScrollTime = 0, rangeEnd = null, lastNow = performance.now();
+let playing = AUTO_PLAY, simTime = 0, targetScrollTime = 0, rangeEnd = null, dampRate = 11, lastNow = performance.now();
 const scrollBar = document.getElementById('scroll-bar');
 if(SCROLL_TRIGGER){
   const onScroll = () => {
@@ -602,6 +602,9 @@ function runSteps(owner, activeState){
       else if(st.action === 'switch-page' && st.targetPageId){
         const pg = (SCENE.pages||[]).find(p=>p.id===st.targetPageId);
         if(pg && pg.snapshots){
+          const pKind = st.pageTransition || pg.transitionKind || 'magic-move';
+          const pDur = Math.max(0.1, st.pageTransitionDuration || pg.transitionDuration || 0.55);
+          dampRate = Math.max(2.5, Math.min(40, 6.0 / pDur));
           SCENE.layers.forEach(ly=>{
             const snap = pg.snapshots[ly.id];
             const ls = state[ly.id];
@@ -615,6 +618,19 @@ function runSteps(owner, activeState){
             ls.tTiltY = (snap.tiltY||0) - (ly.tiltY||0);
             ls.tOpMul = snap.visible ? (snap.opacity / Math.max(0.01, ly.opacity)) : 0;
             if(typeof snap.cornerRadius==='number'){ ls.targetCR=snap.cornerRadius; ls.tCrMix=1; }
+            if(pKind === 'instant'){
+              ls.dx=ls.tDx; ls.dy=ls.tDy; ls.scaleX=ls.tScaleX; ls.scaleY=ls.tScaleY;
+              ls.dRot=ls.tDRot; ls.dTiltX=ls.tTiltX; ls.dTiltY=ls.tTiltY; ls.opMul=ls.tOpMul; ls.crMix=ls.tCrMix;
+            } else if(pKind === 'fade'){
+              ls.dx=ls.tDx; ls.dy=ls.tDy; ls.scaleX=ls.tScaleX; ls.scaleY=ls.tScaleY; ls.dRot=ls.tDRot;
+              ls.opMul=0;
+            } else if(pKind === 'slide-left'){
+              ls.dx=ls.tDx+0.26; ls.dy=ls.tDy; ls.scaleX=ls.tScaleX; ls.scaleY=ls.tScaleY; ls.dRot=ls.tDRot;
+              ls.opMul=0;
+            } else if(pKind === 'zoom'){
+              ls.dx=ls.tDx; ls.dy=ls.tDy; ls.scaleX=ls.tScaleX*0.84; ls.scaleY=ls.tScaleY*0.84; ls.dRot=ls.tDRot;
+              ls.opMul=0;
+            }
           });
         }
       }
@@ -705,7 +721,7 @@ function evalAllLayers(t){
     else {
       const ed=Math.max(0.01,l.enterDuration??0.5), xd=Math.max(0.01,l.exitDuration??0.5);
       if(l.enterAnim&&l.enterAnim!=='none'&&t<inT+ed&&(playing||t>0.001||inT>0)){
-        const p=(t-inT)/ed, e=ease(p,l.enterAnim==='pop'?'easeOutBack':'easeOutExpo');
+        const p=(t-inT)/ed, e=ease(p,l.enterEasing||(l.enterAnim==='pop'?'easeOutBack':'easeOutExpo'));
         if(l.enterAnim==='fade') o.opacity*=e;
         else if(l.enterAnim==='pop'){o.opacity*=Math.min(1,p*2.5);o.width*=Math.max(0.05,e);o.height*=Math.max(0.05,e);}
         else if(l.enterAnim==='slide-up'){o.opacity*=Math.min(1,p*1.8);o.y+=(1-e)*0.08;}
@@ -713,7 +729,7 @@ function evalAllLayers(t){
         else if(l.enterAnim==='blur'){o.opacity*=e;exBlur+=(1-e)*28;}
       }
       if(l.exitAnim&&l.exitAnim!=='none'&&t>outT-xd){
-        const p=(outT-t)/xd, e=ease(p,'easeInOut');
+        const p=(outT-t)/xd, e=ease(p,l.exitEasing||'easeInOut');
         if(l.exitAnim==='fade') o.opacity*=e;
         else if(l.exitAnim==='pop'){o.opacity*=Math.min(1,p*2.2);o.width*=Math.max(0.05,e);o.height*=Math.max(0.05,e);}
         else if(l.exitAnim==='slide-up'){o.opacity*=e;o.y-=(1-e)*0.08;}
@@ -848,7 +864,7 @@ function loop(now){
     else if(simTime>=SCENE.duration){ simTime=simTime%Math.max(0.5,SCENE.duration); }
   }
 
-  const damp=1-Math.exp(-11*Math.max(dt,0.001));
+  const damp=1-Math.exp(-(typeof dampRate==='number'?dampRate:11)*Math.max(dt,0.001));
   SCENE.layers.forEach(l=>{
     const st=state[l.id], ia=l.interaction||{trigger:'none'};
     if(ia.trigger==='drag'){ st.tDx=st.dragDx; st.tDy=st.dragDy; }

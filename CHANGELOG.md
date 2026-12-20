@@ -1,5 +1,17 @@
 # Changelog
 
+## Stage 3 — Audio & Transitions (2026-12-20)
+- **Синхронизация Waveform и Beat Markers + управление звуком (`src/components/Timeline.tsx`, `src/engine/audioEngine.ts`, `src/App.tsx`)**:
+  - Исправлено отображение SVG-волны аудиодорожки на таймлайне — теперь волна строится ровно по видимому окну `[0 .. duration]` сцены и 1:1 совпадает по времени с оранжевыми Beat Markers (даже если трек длиннее сцены).
+  - Добавлена кнопка `Mute / Unmute` на аудиодорожке таймлайна + toast-уведомление с длительностью и числом найденных битов после загрузки `.mp3`/`.wav`.
+  - Где в UI: `Timeline` → кнопка `+ Аудио трек` (`+ Audio`), дорожка аудио с иконкой динамика, линейка с Beat Markers, вкладка `Анимация` → `Аудиореактивность (FFT)`, `TopBar` → `MP4` (AAC-аудио).
+- **Настраиваемый Easing переходов появления и исчезновения слоёв (`src/types.ts`, `src/engine/easing.ts`, `src/engine/exporter.ts`, `src/components/RightInspector.tsx`)**:
+  - Для всех 5 переходов (`fade`, `blur`, `pop`, `slide-up`, `slide-down`) помимо длительности добавлен выбор `Easing входа` и `Easing выхода` (`Ease Out Expo`, `Ease In-Out`, `Back Out`, `Spring`, `Linear`), работающий в редакторе, MP4 и standalone HTML.
+  - Где в UI: выбрать слой → правый инспектор → вкладка `Анимация` (`Motion`) → секция `Появление / Удаление` → `Вход / Выход`, `Длительность`, `Easing входа / выхода`.
+- **Переходы между экранами / сценами (`Pages`) (`src/types.ts`, `src/components/CanvasViewport.tsx`, `src/components/RightInspector.tsx`, `src/App.tsx`, `src/engine/exporter.ts`)**:
+  - Добавлены 5 типов перехода между экранами (`Magic Move`, `Fade`, `Slide`, `Zoom`, `Instant`) и настройка длительности (`0.1..2.5s`) — работают в режиме `Тест сайта` и в экспортируемом `index.html`.
+  - Где в UI: 1) верхняя панель экранов поверх холста (`.pages-bar`, появляется рядом с `+ Экран`, когда экранов 2+); 2) слой → вкладка `Сайт` → шаг цепочки `Переключить экран (Magic Move!)`.
+
 ## Stage 2 — Preview Performance (2026-12-20)
 - **Переключатель качества превью (`100% / 75% / 50%`) в 1 клик (`src/components/CanvasViewport.tsx`, `src/components/SettingsModal.tsx`, `src/App.tsx`)**: добавлены быстрые кнопки `100% | 75% | 50%` прямо в нижний HUD холста (синхронизированы с `⚙ Настройки` → `Рендер & Холст`). Экспорт PNG и MP4 всегда рендерится в `100%` разрешения.
 - **Убран ререндер React-панелей на каждый кадр (`src/App.tsx`, `src/components/Timeline.tsx`, `TopBar.tsx`, `LeftSidebar.tsx`, `RightInspector.tsx`, `CanvasViewport.tsx`)**: во время воспроизведения плейхед и таймкод на таймлайне обновляются напрямую через DOM-ref (`playheadDomRef`, `timecodeDomRef`) без `setCurrentTime` в `requestAnimationFrame`; панели обёрнуты в `React.memo`; синхронизация React-состояния выполняется только при паузе, перемотке или начале редактирования.

@@ -23,12 +23,14 @@ import {
   createDefaultStep,
   DEFAULT_CAMERA,
   DragAxis,
+  EasingKind,
   EnterExitAnim,
   FONT_OPTIONS,
   InteractionStep,
   InteractionTrigger,
   Layer,
   MaterialKind,
+  PageTransitionKind,
   SceneState,
   ShapeKind,
   ShapeLayer,
@@ -931,7 +933,23 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
               </select>
             </div>
             {selectedLayer.enterAnim !== 'none' && (
-              <SliderProp label="Длительность входа" value={selectedLayer.enterDuration} min={0.1} max={2.5} step={0.05} unit="s" onChange={(v) => onUpdateLayer(selectedLayer.id, { enterDuration: v })} />
+              <>
+                <SliderProp label="Длительность входа" value={selectedLayer.enterDuration} min={0.1} max={2.5} step={0.05} unit="s" onChange={(v) => onUpdateLayer(selectedLayer.id, { enterDuration: v })} />
+                <div className="prop-row">
+                  <span className="prop-label">{t('Easing входа', 'Enter Easing')}</span>
+                  <select
+                    className="select"
+                    value={selectedLayer.enterEasing ?? (selectedLayer.enterAnim === 'pop' ? 'easeOutBack' : 'easeOutExpo')}
+                    onChange={(e) => onUpdateLayer(selectedLayer.id, { enterEasing: e.target.value as EasingKind })}
+                  >
+                    <option value="easeOutExpo">Ease Out Expo</option>
+                    <option value="easeInOut">Ease In-Out</option>
+                    <option value="easeOutBack">Back Out (Pop)</option>
+                    <option value="spring">Spring</option>
+                    <option value="linear">Linear</option>
+                  </select>
+                </div>
+              </>
             )}
             <div className="prop-row">
               <span className="prop-label">{t('Выход', 'Exit')}</span>
@@ -940,7 +958,23 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
               </select>
             </div>
             {selectedLayer.exitAnim !== 'none' && (
-              <SliderProp label="Длительность выхода" value={selectedLayer.exitDuration} min={0.1} max={2.5} step={0.05} unit="s" onChange={(v) => onUpdateLayer(selectedLayer.id, { exitDuration: v })} />
+              <>
+                <SliderProp label="Длительность выхода" value={selectedLayer.exitDuration} min={0.1} max={2.5} step={0.05} unit="s" onChange={(v) => onUpdateLayer(selectedLayer.id, { exitDuration: v })} />
+                <div className="prop-row">
+                  <span className="prop-label">{t('Easing выхода', 'Exit Easing')}</span>
+                  <select
+                    className="select"
+                    value={selectedLayer.exitEasing ?? 'easeInOut'}
+                    onChange={(e) => onUpdateLayer(selectedLayer.id, { exitEasing: e.target.value as EasingKind })}
+                  >
+                    <option value="easeInOut">Ease In-Out</option>
+                    <option value="easeOutExpo">Ease Out Expo</option>
+                    <option value="easeOutBack">Back Out</option>
+                    <option value="spring">Spring</option>
+                    <option value="linear">Linear</option>
+                  </select>
+                </div>
+              </>
             )}
           </div>
 
@@ -1068,17 +1102,54 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
                     </select>
 
                     {st.action === 'switch-page' && (
-                      <select
-                        className="select"
-                        style={{ height: 24, fontSize: 10.5 }}
-                        value={st.targetPageId ?? ''}
-                        onChange={(e) => updateStep(st.id, { targetPageId: e.target.value })}
-                      >
-                        <option value="">Выбери экран...</option>
-                        {(scene.pages ?? []).map((pg) => (
-                          <option key={pg.id} value={pg.id}>{pg.name}</option>
-                        ))}
-                      </select>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        <select
+                          className="select"
+                          style={{ height: 24, fontSize: 10.5 }}
+                          value={st.targetPageId ?? ''}
+                          onChange={(e) => updateStep(st.id, { targetPageId: e.target.value })}
+                        >
+                          <option value="">{t('Выбери экран...', 'Select screen...')}</option>
+                          {(scene.pages ?? []).map((pg) => (
+                            <option key={pg.id} value={pg.id}>{pg.name}</option>
+                          ))}
+                        </select>
+                        <div className="grid-2">
+                          <select
+                            className="select"
+                            style={{ height: 23, fontSize: 10.5 }}
+                            value={st.pageTransition ?? ''}
+                            onChange={(e) =>
+                              updateStep(st.id, {
+                                pageTransition: (e.target.value || undefined) as PageTransitionKind | undefined,
+                              })
+                            }
+                            title={t('Тип перехода экрана', 'Page transition type')}
+                          >
+                            <option value="">{t('Как у экрана', 'Page default')}</option>
+                            <option value="magic-move">Magic Move</option>
+                            <option value="fade">Fade</option>
+                            <option value="slide-left">Slide</option>
+                            <option value="zoom">Zoom</option>
+                            <option value="instant">Instant</option>
+                          </select>
+                          <input
+                            type="number"
+                            className="input"
+                            style={{ height: 23, fontSize: 10.5, fontFamily: 'var(--font-mono)' }}
+                            min={0.1}
+                            max={2.5}
+                            step={0.05}
+                            value={st.pageTransitionDuration ?? 0.55}
+                            title={t('Длительность перехода (с)', 'Transition duration (s)')}
+                            onChange={(e) =>
+                              updateStep(st.id, {
+                                pageTransitionDuration: Math.max(0.1, parseFloat(e.target.value) || 0.55),
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
                     )}
 
                     {st.action === 'open-url' && (

@@ -82,6 +82,8 @@ export interface InteractionStep {
   deltaGlow: number;
   deltaCornerRadius: number;
   targetPageId?: string; // for switch-page
+  pageTransition?: PageTransitionKind;
+  pageTransitionDuration?: number;
   fromTime: number;
   toTime: number;
   url: string;
@@ -155,8 +157,10 @@ export interface BaseLayer {
   outTime: number | null;
   enterAnim: EnterExitAnim;
   enterDuration: number;
+  enterEasing?: EasingKind;
   exitAnim: EnterExitAnim;
   exitDuration: number;
+  exitEasing?: EasingKind;
   x: number;
   y: number;
   anchorX: number;
@@ -325,9 +329,13 @@ export interface PageLayerSnapshot {
   cornerRadius?: number;
 }
 
+export type PageTransitionKind = 'magic-move' | 'fade' | 'slide-left' | 'zoom' | 'instant';
+
 export interface ScenePage {
   id: string;
   name: string;
+  transitionKind?: PageTransitionKind;
+  transitionDuration?: number; // seconds (0.15..2.0)
   // Magic Move state overrides for each layer on this page
   snapshots: Record<string, PageLayerSnapshot>;
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ZoomIn, ZoomOut, Maximize2, Plus, X } from 'lucide-react';
-import { Layer, ScenePage, SceneState } from '../types';
+import { Layer, PageTransitionKind, ScenePage, SceneState } from '../types';
 import { evaluateSceneLayers, getLayerCenterPx } from '../engine/easing';
 import { useLang } from '../i18n';
 import { ViewportBgStyle } from './SettingsModal';
@@ -33,6 +33,10 @@ interface CanvasViewportProps {
   onSwitchPage: (pageId: string) => void;
   onAddPage: () => void;
   onDeletePage: (pageId: string) => void;
+  onUpdatePageTransition?: (
+    pageId: string,
+    patch: Partial<Pick<ScenePage, 'transitionKind' | 'transitionDuration'>>
+  ) => void;
   onPreviewPointerDown: (normX: number, normY: number) => void;
   onPreviewPointerMove: (normX: number, normY: number) => void;
   onPreviewPointerUp: () => void;
@@ -94,6 +98,7 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
   onSwitchPage,
   onAddPage,
   onDeletePage,
+  onUpdatePageTransition,
   onPreviewPointerDown,
   onPreviewPointerMove,
   onPreviewPointerUp,
@@ -419,6 +424,46 @@ export const CanvasViewport: React.FC<CanvasViewportProps> = React.memo(({
             <span>{t('Экран', 'Screen')}</span>
           </button>
         )}
+        {pages.length > 1 && onUpdatePageTransition && (() => {
+          const activePg = pages.find((p) => p.id === activePageId) ?? pages[0];
+          return (
+            <>
+              <div className="divider-v" style={{ height: 14, margin: '0 2px' }} />
+              <select
+                className="select"
+                style={{ height: 22, fontSize: 10.5, padding: '0 5px', maxWidth: 96 }}
+                value={activePg.transitionKind ?? 'magic-move'}
+                onChange={(e) =>
+                  onUpdatePageTransition(activePg.id, {
+                    transitionKind: e.target.value as PageTransitionKind,
+                  })
+                }
+                title={t('Эффект перехода на этот экран', 'Transition effect when switching to this screen')}
+              >
+                <option value="magic-move">Magic Move</option>
+                <option value="fade">Fade</option>
+                <option value="slide-left">Slide</option>
+                <option value="zoom">Zoom</option>
+                <option value="instant">Instant</option>
+              </select>
+              <input
+                type="number"
+                className="input"
+                style={{ width: 46, height: 22, fontSize: 10.5, padding: '0 4px', fontFamily: 'var(--font-mono)' }}
+                min={0.1}
+                max={2.5}
+                step={0.05}
+                value={activePg.transitionDuration ?? 0.55}
+                onChange={(e) =>
+                  onUpdatePageTransition(activePg.id, {
+                    transitionDuration: Math.max(0.1, Math.min(2.5, parseFloat(e.target.value) || 0.55)),
+                  })
+                }
+                title={t('Длительность перехода (сек)', 'Transition duration (sec)')}
+              />
+            </>
+          );
+        })()}
       </div>
 
       <div

@@ -173,6 +173,12 @@ export class LiquidAudioEngine {
     return this.isPlayingAudio;
   }
 
+  public setVolume(vol: number) {
+    if (this.gainNode) {
+      this.gainNode.gain.value = Math.max(0, Math.min(1, vol));
+    }
+  }
+
   public clear() {
     this.stop();
     this.buffer = null;

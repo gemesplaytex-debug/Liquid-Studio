@@ -168,7 +168,8 @@ export function evaluateLayerAtTime<T extends Layer>(
 
       if (layer.enterAnim && layer.enterAnim !== 'none' && time < inT + enterDur) {
         const p = Math.max(0, Math.min(1, (time - inT) / enterDur));
-        const e = applyEasing(p, layer.enterAnim === 'pop' ? 'easeOutBack' : 'easeOutExpo');
+        const enterEase = layer.enterEasing ?? (layer.enterAnim === 'pop' ? 'easeOutBack' : 'easeOutExpo');
+        const e = applyEasing(p, enterEase);
         if (layer.enterAnim === 'fade') {
           opacity *= e;
         } else if (layer.enterAnim === 'pop') {
@@ -190,7 +191,8 @@ export function evaluateLayerAtTime<T extends Layer>(
 
       if (layer.exitAnim && layer.exitAnim !== 'none' && time > outT - exitDur) {
         const p = Math.max(0, Math.min(1, (outT - time) / exitDur));
-        const e = applyEasing(p, 'easeInOut');
+        const exitEase = layer.exitEasing ?? 'easeInOut';
+        const e = applyEasing(p, exitEase);
         if (layer.exitAnim === 'fade') {
           opacity *= e;
         } else if (layer.exitAnim === 'pop') {

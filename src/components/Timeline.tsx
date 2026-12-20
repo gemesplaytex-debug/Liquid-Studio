@@ -8,6 +8,8 @@ import {
   Play,
   RotateCcw,
   Trash2,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { AnimatableProp, EasingKind, Keyframe, Layer } from '../types';
 import { AudioTrackData } from '../engine/audioEngine';
@@ -25,6 +27,7 @@ interface TimelineProps {
   audioTrack: AudioTrackData | null;
   onUploadAudio: (file: File) => void;
   onClearAudio: () => void;
+  onSetAudioVolume?: (vol: number) => void;
   onToggleAutoKey: () => void;
   onSeek: (time: number) => void;
   onTogglePlay: () => void;
@@ -72,6 +75,7 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
   audioTrack,
   onUploadAudio,
   onClearAudio,
+  onSetAudioVolume,
   onToggleAutoKey,
   onSeek,
   onTogglePlay,
@@ -95,6 +99,7 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
     kfId: string;
   } | null>(null);
   const [showGraphEditor, setShowGraphEditor] = useState(false);
+  const [audioMuted, setAudioMuted] = useState(false);
 
   const clientXToTime = (clientX: number) => {
     const el = tracksRef.current;
@@ -372,9 +377,22 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
               >
                 <Music size={11} /> {audioTrack.name}
               </span>
-              <button className="icon-mini" onClick={onClearAudio} title="Убрать трек">
-                <Trash2 size={11} />
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                <button
+                  className="icon-mini"
+                  onClick={() => {
+                    const next = !audioMuted;
+                    setAudioMuted(next);
+                    onSetAudioVolume?.(next ? 0 : 0.85);
+                  }}
+                  title={audioMuted ? t('Включить звук', 'Unmute') : t('Выключить звук', 'Mute')}
+                >
+                  {audioMuted ? <VolumeX size={11} /> : <Volume2 size={11} />}
+                </button>
+                <button className="icon-mini" onClick={onClearAudio} title={t('Убрать трек', 'Remove audio')}>
+                  <Trash2 size={11} />
+                </button>
+              </div>
             </div>
           )}
           {trackRows.map((row) =>
@@ -453,7 +471,7 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
             style={{ left: `${Math.min(100, (currentTime / duration) * 100)}%` }}
           />
 
-          {/* Audio Waveform Row */}
+          {/* Audio Waveform Row (time-aligned 1:1 with scene duration & beat markers!) */}
           {audioTrack && (
             <div
               className="timeline-row"
@@ -467,11 +485,19 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
               <svg
                 width="100%"
                 height="36"
-                viewBox={`0 0 ${audioTrack.waveform.length} 36`}
+                viewBox="0 0 260 36"
                 preserveAspectRatio="none"
                 style={{ display: 'block', pointerEvents: 'none' }}
               >
-                {audioTrack.waveform.map((pk, idx) => {
+                {Array.from({ length: 260 }, (_, idx) => {
+                  const tSec = (idx / 260) * duration;
+                  const trackDur = Math.max(0.1, audioTrack.duration);
+                  const norm = ((tSec % trackDur) + trackDur) % trackDur / trackDur;
+                  const srcIdx = Math.min(
+                    audioTrack.waveform.length - 1,
+                    Math.floor(norm * audioTrack.waveform.length)
+                  );
+                  const pk = audioTrack.waveform[srcIdx] ?? 0;
                   const h = Math.max(2, pk * 30);
                   return (
                     <rect
@@ -480,7 +506,7 @@ export const Timeline: React.FC<TimelineProps> = React.memo(({
                       y={(36 - h) * 0.5}
                       width={0.75}
                       height={h}
-                      fill="rgba(236, 72, 153, 0.65)"
+                      fill={audioMuted ? 'rgba(148, 163, 184, 0.35)' : 'rgba(236, 72, 153, 0.65)'}
                     />
                   );
                 })}
