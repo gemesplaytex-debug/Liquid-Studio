@@ -8,6 +8,7 @@
   - **Видео / Медиа внутри букв (`media-in-letters`)** — `Unbounded 900` с `Text Media Mask` (`material: 'media-mask'`) и встроенной процедурной SVG-текстурой без АП (подменяется на своё видео/фото в 1 клик) + стеклянная линза.
   - **Метаболлы под бит (`beat-metaballs`)** — 4 стеклянные фигуры в группе слипания `G1` с аудиореактивностью (`audioScale`, `audioGlow`, `audioRefraction`) и `camera.audioShake: 48`.
   - **Лендинг со скроллом (`apple-scroll-site`)** и **Интерактивный сайт (`interactive-web-hero`)** — сохранены и доступны в том же меню.
+- **Фикс «сетки / лучей» внутри стекла (`src/engine/webglRenderer.ts`)**: плавное затухание нормалей на внутренних осях симметрии SDF (`normalConf`), сглаживание `wobble` в центре `sdBlob` и 4-tap tent-фильтр для `uBlur3` убрали артефакты сетки и внутренних швов на высоком преломлении и толщине линзы.
 - Где в UI: `TopBar` → кнопка **`Шаблоны`** (`Templates`), а также через поиск **`Ctrl+K`**.
 
 ## Stage 4 — Easy Onboarding, Glass Presets, Ctrl+K & Text Media Mask (2026-12-20)

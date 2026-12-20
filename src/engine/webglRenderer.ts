@@ -181,10 +181,14 @@ float sdDiamond(vec2 p, vec2 b, float r) {
 
 float sdBlob(vec2 p, vec2 ab, float time) {
   float a = atan(p.y, p.x);
-  float wobble = 1.0
-    + 0.11 * sin(a * 3.0 + time * 1.9)
+  // Dampen angular wobble smoothly near center so interior normals never pinch into radial spokes
+  float rNorm = length(p / max(ab, vec2(1.0)));
+  float wAmt = smoothstep(0.18, 0.75, rNorm);
+  float wobble = 1.0 + wAmt * (
+    0.11 * sin(a * 3.0 + time * 1.9)
     + 0.07 * cos(a * 5.0 - time * 1.3)
-    + 0.04 * sin(a * 2.0 + time * 2.7);
+    + 0.04 * sin(a * 2.0 + time * 2.7)
+  );
   vec2 scaled = ab * wobble;
   return sdEllipseApprox(p, scaled);
 }
@@ -260,7 +264,18 @@ vec2 sminBlend(float a, float b, float k) {
   return (a < b) ? vec2(a - s, m) : vec2(b - s, 1.0 - m);
 }
 
-// Multi-level pyramid lookup: 100% silky creamy blur, ZERO pixelation or dots
+// 4-tap tent filter for low-res blur pyramid levels (eliminates bilinear grid/block artifacts at high blur/refraction)
+vec3 sampleSmoothBlur3(vec2 uv) {
+  vec2 px = 4.0 / uResolution;
+  return 0.25 * (
+    texture(uBlur3, uv + vec2(-px.x, -px.y)).rgb +
+    texture(uBlur3, uv + vec2( px.x, -px.y)).rgb +
+    texture(uBlur3, uv + vec2(-px.x,  px.y)).rgb +
+    texture(uBlur3, uv + vec2( px.x,  px.y)).rgb
+  );
+}
+
+// Multi-level pyramid lookup: 100% silky creamy blur, ZERO pixelation or bilinear grid
 vec3 sampleBgPyramid(vec2 uv, float blurPx) {
   if (blurPx <= 0.25) {
     return texture(uBgTex, uv).rgb;
@@ -272,7 +287,7 @@ vec3 sampleBgPyramid(vec2 uv, float blurPx) {
     return mix(texture(uBlur1, uv).rgb, texture(uBlur2, uv).rgb, t);
   } else {
     float t = smoothstep(20.0, 52.0, blurPx);
-    return mix(texture(uBlur2, uv).rgb, texture(uBlur3, uv).rgb, t);
+    return mix(texture(uBlur2, uv).rgb, sampleSmoothBlur3(uv), t);
   }
 }
 
@@ -399,40 +414,42 @@ vec3 shadeObject(vec3 underCol, vec2 uv, vec2 px, float d, vec2 grad, ShadeParam
   if (mask > 0.001) {
     vec3 surface = p.fillColor;
     float gLen = length(grad);
-    vec2 n = gLen > 1e-4 ? (grad / gLen) : vec2(0.0, -1.0);
+    // Smoothly attenuate normals near interior SDF medial-axis creases (where |grad| drops toward 0),
+    // eliminating diagonal X / star / mesh grid artifacts inside Liquid Glass at any thickness or refraction!
+    float normalConf = smoothstep(0.25, 3.6, gLen);
+    vec2 n = gLen > 1e-4 ? (grad / max(gLen, 3.6)) : vec2(0.0);
 
     if (p.matKind < 0.5) {
-      // === SILKY LIQUID GLASS (NO GRID ARTIFACTS) ===
+      // === SILKY LIQUID GLASS (ZERO CREASE OR GRID ARTIFACTS) ===
       float depth = max(-d, 0.0);
-      float bevelWidth = max(p.thickness * 1.15 + 14.0, 16.0);
-      // Smooth dome curve: 1 at rim, smoothly 0 inside -> eliminates high-refraction grid lines
-      float tRim = clamp(1.0 - depth / bevelWidth, 0.0, 1.0);
-      float smoothDome = sin(tRim * PI * 0.5);
-      float lensCurve = smoothDome * smoothDome;
+      float bevelWidth = max(p.thickness * 0.92 + 12.0, 14.0);
+      // C2-continuous smooth dome curve: 1 at rim, smoothly 0 inside & damped on medial-axis creases
+      float tRim = smoothstep(0.0, 1.0, clamp(1.0 - depth / bevelWidth, 0.0, 1.0));
+      float lensCurve = tRim * tRim * normalConf;
 
-      // Controlled lens refraction offset (clamped safely so it stays optically clean)
-      float refractPx = (p.refraction * 0.52) * (lensCurve * 0.95 + 0.08 * tRim);
+      // Controlled lens refraction offset (clamped smoothly to avoid UV folding)
+      float refractPx = (p.refraction * 0.46) * (lensCurve * 0.92 + 0.06 * tRim * normalConf);
       vec2 refractUv = uv - n * (refractPx / uResolution);
 
       // Smooth RGB chromatic dispersion strongest at curved rim
-      vec2 chromaShift = n * ((p.chromatic * 0.11) * (0.18 + lensCurve * 1.15) / uResolution);
+      vec2 chromaShift = n * ((p.chromatic * 0.10) * (0.14 + lensCurve * 1.05) / uResolution);
       vec3 glassBg = sampleBlurredChromatic(refractUv, p.blur, chromaShift);
 
       // Tint + slight optical clarity boost
       glassBg = mix(glassBg, p.fillColor, p.tintOpacity * 0.45);
-      glassBg *= 1.0 + 0.07 * lensCurve;
+      glassBg *= 1.0 + 0.06 * lensCurve;
 
-      // Studio dual rim highlights (dynamically shift with 3D tilt!)
+      // Studio dual rim highlights (dynamically shift with 3D tilt, faded cleanly near creases)
       vec2 lightDir1 = normalize(vec2(-0.68 + sin(p.tiltY) * 0.9, -0.73 + sin(p.tiltX) * 0.9));
       vec2 lightDir2 = normalize(vec2(0.70 - sin(p.tiltY) * 0.7, 0.71 - sin(p.tiltX) * 0.7));
       float safeRim = max(tRim, 1e-4);
-      float spec1 = pow(max(dot(-n, lightDir1), 1e-4), 3.0) * pow(safeRim, 2.2);
-      float spec2 = pow(max(dot(-n, lightDir2), 1e-4), 4.0) * pow(safeRim, 2.8) * 0.58;
+      float spec1 = pow(max(dot(-n, lightDir1), 1e-4), 3.0) * pow(safeRim, 2.2) * normalConf;
+      float spec2 = pow(max(dot(-n, lightDir2), 1e-4), 4.0) * pow(safeRim, 2.8) * 0.58 * normalConf;
       float fresnelEdge = smoothstep(bevelWidth * 0.24, 0.0, depth) * 0.34;
 
       float specStrength = p.specular / 100.0;
       vec3 rimLight = vec3(1.0, 0.99, 1.0) * (spec1 * 1.2 + spec2 * 0.9 + fresnelEdge) * specStrength;
-      float innerShade = pow(max(dot(n, lightDir1), 1e-4), 2.0) * pow(safeRim, 2.4) * 0.16 * specStrength;
+      float innerShade = pow(max(dot(n, lightDir1), 1e-4), 2.0) * pow(safeRim, 2.4) * 0.16 * specStrength * normalConf;
 
       surface = glassBg + rimLight - vec3(innerShade);
     } else if (p.matKind < 1.5) {
