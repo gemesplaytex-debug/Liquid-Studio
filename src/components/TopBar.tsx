@@ -1,10 +1,12 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
   Code2,
   Download,
   Film,
   FolderOpen,
   Globe,
+  LayoutTemplate,
   MousePointerClick,
   Redo2,
   Save,
@@ -67,7 +69,20 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 }) => {
   const currentPresetKey = `${scene.width}x${scene.height}`;
   const loadProjInput = useRef<HTMLInputElement>(null);
+  const templatesMenuRef = useRef<HTMLDivElement>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const { lang, toggleLang, t } = useLang();
+
+  useEffect(() => {
+    if (!templatesOpen) return;
+    const onDocDown = (e: MouseEvent) => {
+      if (templatesMenuRef.current && !templatesMenuRef.current.contains(e.target as Node)) {
+        setTemplatesOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', onDocDown);
+    return () => window.removeEventListener('mousedown', onDocDown);
+  }, [templatesOpen]);
 
   return (
     <header className="topbar">
@@ -143,24 +158,98 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <div className="divider-v" />
 
-        <select
-          className="select"
-          style={{ maxWidth: 130 }}
-          value=""
-          onChange={(e) => {
-            if (e.target.value) onLoadPreset(e.target.value);
-          }}
-          title="Загрузить готовую заготовку / шаблон"
-        >
-          <option value="" disabled>
-            {t('Заготовки...', 'Presets...')}
-          </option>
-          {SCENE_PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+        {/* Templates Popover Menu */}
+        <div ref={templatesMenuRef} style={{ position: 'relative' }}>
+          <button
+            className={`btn ${templatesOpen ? 'btn-accent-soft' : ''}`}
+            onClick={() => setTemplatesOpen((o) => !o)}
+            title={t('Готовые шаблоны сцен', 'Scene Templates')}
+          >
+            <LayoutTemplate size={13} />
+            <span>{t('Шаблоны', 'Templates')}</span>
+            <ChevronDown size={11} />
+          </button>
+
+          {templatesOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 32,
+                left: 0,
+                width: 310,
+                maxHeight: 420,
+                overflowY: 'auto',
+                padding: 6,
+                borderRadius: 8,
+                background: 'var(--bg-panel)',
+                border: '1px solid var(--border-strong)',
+                boxShadow: '0 14px 40px rgba(0,0,0,0.65)',
+                zIndex: 80,
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.06em',
+                  color: 'var(--text-muted)',
+                  padding: '3px 6px 5px',
+                }}
+              >
+                {t('Готовые сцены (без АП)', 'Royalty-Free Scene Templates')}
+              </div>
+              {SCENE_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  onClick={() => {
+                    onLoadPreset(p.id);
+                    setTemplatesOpen(false);
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: '7px 8px',
+                    borderRadius: 6,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-elevated)',
+                    color: 'var(--text-primary)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 2,
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <span style={{ fontSize: 11.5, fontWeight: 600 }}>
+                      {lang === 'en' && p.labelEn ? p.labelEn : p.label}
+                    </span>
+                    {p.badge && (
+                      <span
+                        style={{
+                          fontSize: 9,
+                          padding: '1px 5px',
+                          borderRadius: 3,
+                          background: 'var(--accent-soft)',
+                          color: 'var(--accent-bright)',
+                          fontFamily: 'var(--font-mono)',
+                        }}
+                      >
+                        {p.badge}
+                      </span>
+                    )}
+                  </div>
+                  <span style={{ fontSize: 10, color: 'var(--text-secondary)', lineHeight: 1.35 }}>
+                    {lang === 'en' && p.descriptionEn ? p.descriptionEn : p.description}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
 
         <select
           className="select"

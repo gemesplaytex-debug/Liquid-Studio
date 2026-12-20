@@ -1,5 +1,15 @@
 # Changelog
 
+## Stage 5 — Royalty-Free Scene Templates & Templates Menu (2026-12-20)
+- **Меню «Шаблоны» в верхней панели (`src/components/TopBar.tsx`)**: заменил узкий `<select>` на удобное выпадающее меню **`Шаблоны`** (`Templates`) с названиями, описаниями и бейджами (`Starter`, `Glass`, `Mask`, `Audio`) на RU и EN; выровнена ширина `TopBar` на 1440px без обрезки кнопок.
+- **Готовые сцены на процедурных ресурсах без авторских прав (`src/engine/presets.ts`)**:
+  - **Liquid Glass Merge** (открывается при первом запуске) — слипающиеся метаболы поверх текста.
+  - **Стеклянный заголовок (`glass-headline`)** — жирный шрифт `Unbounded 900`, сбалансированная контрастная подложка, движущийся световой блик и усиленный контраст стекла (`tintOpacity: 0.48`, `specular: 100`), читаемый на тёмном и светлом фоне.
+  - **Видео / Медиа внутри букв (`media-in-letters`)** — `Unbounded 900` с `Text Media Mask` (`material: 'media-mask'`) и встроенной процедурной SVG-текстурой без АП (подменяется на своё видео/фото в 1 клик) + стеклянная линза.
+  - **Метаболлы под бит (`beat-metaballs`)** — 4 стеклянные фигуры в группе слипания `G1` с аудиореактивностью (`audioScale`, `audioGlow`, `audioRefraction`) и `camera.audioShake: 48`.
+  - **Лендинг со скроллом (`apple-scroll-site`)** и **Интерактивный сайт (`interactive-web-hero`)** — сохранены и доступны в том же меню.
+- Где в UI: `TopBar` → кнопка **`Шаблоны`** (`Templates`), а также через поиск **`Ctrl+K`**.
+
 ## Stage 4 — Easy Onboarding, Glass Presets, Ctrl+K & Text Media Mask (2026-12-20)
 - **Заливка текста фото или видео (Text Media Mask) (`src/types.ts`, `src/engine/webglRenderer.ts`, `src/engine/exporter.ts`, `src/engine/sceneValidation.ts`, `src/components/RightInspector.tsx`)**:
   - У текстовых слоёв добавлен 4-й материал **`Медиа`** (`Media` / `media-mask`): обрезает загруженное фото или видео точно по контуру букв (`source-in` маска), работает поверх/под стеклом, с поворотом, 3D-наклоном, свечением, покадровым экспортом видео в MP4 и в standalone HTML.
