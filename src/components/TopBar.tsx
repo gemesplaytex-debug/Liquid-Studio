@@ -8,6 +8,7 @@ import {
   MousePointerClick,
   Redo2,
   Save,
+  Search,
   Settings,
   Sparkles,
   Undo2,
@@ -38,6 +39,7 @@ interface TopBarProps {
   onExportVideo: () => void;
   onOpenCodeExport: () => void;
   onOpenSettings: () => void;
+  onOpenCommandPalette: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = React.memo(({
@@ -61,6 +63,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
   onExportVideo,
   onOpenCodeExport,
   onOpenSettings,
+  onOpenCommandPalette,
 }) => {
   const currentPresetKey = `${scene.width}x${scene.height}`;
   const loadProjInput = useRef<HTMLInputElement>(null);
@@ -79,7 +82,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
         <div className="divider-v" />
 
         {/* Mode Switcher: Motion Editor vs Dedicated Site Builder */}
-        <div className="seg-control" style={{ width: 214 }}>
+        <div className="seg-control" style={{ width: 192 }}>
           <button
             className={`seg-btn ${mode === 'editor' ? 'active' : ''}`}
             onClick={() => onChangeMode('editor')}
@@ -142,6 +145,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <select
           className="select"
+          style={{ maxWidth: 130 }}
           value=""
           onChange={(e) => {
             if (e.target.value) onLoadPreset(e.target.value);
@@ -160,7 +164,7 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
 
         <select
           className="select"
-          style={{ maxWidth: 148 }}
+          style={{ maxWidth: 132 }}
           value={currentPresetKey}
           onChange={(e) => {
             const [w, h] = e.target.value.split('x').map(Number);
@@ -183,6 +187,16 @@ export const TopBar: React.FC<TopBarProps> = React.memo(({
       </div>
 
       <div className="topbar-group">
+        <button
+          className="btn btn-sm"
+          onClick={onOpenCommandPalette}
+          title={t('Поиск по командам (Ctrl+K)', 'Command Palette (Ctrl+K)')}
+          style={{ gap: 4, color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)', fontSize: 10.5 }}
+        >
+          <Search size={12} />
+          <span>Ctrl+K</span>
+        </button>
+
         <button
           className="btn btn-icon"
           onClick={onOpenSettings}

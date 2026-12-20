@@ -826,6 +826,7 @@ function drawBg(ctx,t){
   }
 }
 
+const tmC=document.createElement('canvas'); const tmCtx=tmC.getContext('2d');
 function draw2D(ctx,l,mask){
   if(!l.visible || l.opacity<=0.001) return;
   const {cx,cy}=getCenterPx(l,SCENE.width,SCENE.height);
@@ -835,11 +836,33 @@ function draw2D(ctx,l,mask){
   if(Math.abs(tx)>0.002||Math.abs(ty)>0.002){ ctx.transform(Math.max(0.25,Math.cos(ty)),Math.sin(ty)*0.14,Math.sin(tx)*0.14,Math.max(0.25,Math.cos(tx)),0,0); }
   if(!mask&&l.blur>0.2) ctx.filter='blur('+l.blur+'px)';
   if(l.type==='text'){
-    ctx.font=l.fontWeight+' '+l.fontSize+'px "'+l.fontFamily+'",sans-serif';
-    ctx.fillStyle=mask?'#fff':l.color; ctx.textAlign=l.align; ctx.textBaseline='middle';
-    if(!mask&&l.glow>0.5){ctx.shadowColor=l.glowColor;ctx.shadowBlur=l.glow;}
+    const fStr=l.fontWeight+' '+l.fontSize+'px "'+l.fontFamily+'",sans-serif';
     const lines=l.text.split('\\n'), lh=l.fontSize*1.12, sy=-((lines.length-1)*lh)/2;
-    lines.forEach((ln,i)=>ctx.fillText(ln,0,sy+i*lh));
+    if(!mask && l.material==='media-mask'){
+      ctx.font=fStr;
+      let mw=0; lines.forEach(ln=>{ const w=ctx.measureText(ln).width; if(w>mw) mw=w; });
+      const pad=Math.max(24,Math.ceil(l.fontSize*0.25));
+      const tw=Math.min(4096,Math.max(128,Math.ceil(Math.max(l.width,mw)+pad*2)));
+      const th=Math.min(4096,Math.max(128,Math.ceil(Math.max(l.height,lines.length*lh)+pad*2)));
+      if(tmC.width!==tw||tmC.height!==th){ tmC.width=tw; tmC.height=th; }
+      tmCtx.save(); tmCtx.globalCompositeOperation='source-over'; tmCtx.clearRect(0,0,tw,th);
+      tmCtx.font=fStr; tmCtx.fillStyle='#fff'; tmCtx.textAlign=l.align; tmCtx.textBaseline='middle';
+      const ax=l.align==='left'?pad:l.align==='right'?tw-pad:tw*0.5;
+      lines.forEach((ln,i)=>tmCtx.fillText(ln,ax,th*0.5+sy+i*lh));
+      tmCtx.globalCompositeOperation='source-in';
+      const img=getImg(l.maskMediaSrc);
+      if(img){ const sc=Math.max(tw/img.naturalWidth,th/img.naturalHeight); tmCtx.drawImage(img,(tw-img.naturalWidth*sc)/2,(th-img.naturalHeight*sc)/2,img.naturalWidth*sc,img.naturalHeight*sc); }
+      else { const g=tmCtx.createLinearGradient(0,0,tw,th); g.addColorStop(0,'#38bdf8'); g.addColorStop(0.5,'#818cf8'); g.addColorStop(1,'#ec4899'); tmCtx.fillStyle=g; tmCtx.fillRect(0,0,tw,th); }
+      tmCtx.restore();
+      if(l.glow>0.5){ctx.shadowColor=l.glowColor;ctx.shadowBlur=l.glow;}
+      const ox=l.align==='left'?-pad:l.align==='right'?-(tw-pad):-tw*0.5;
+      ctx.drawImage(tmC,ox,-th*0.5,tw,th);
+    } else {
+      ctx.font=fStr;
+      ctx.fillStyle=mask?'#fff':l.color; ctx.textAlign=l.align; ctx.textBaseline='middle';
+      if(!mask&&l.glow>0.5){ctx.shadowColor=l.glowColor;ctx.shadowBlur=l.glow;}
+      lines.forEach((ln,i)=>ctx.fillText(ln,0,sy+i*lh));
+    }
   } else if(l.type==='svg'){
     const img=getImg(l.svgDataUrl);
     if(img){ if(!mask&&l.glow>0.5){ctx.shadowColor=l.glowColor;ctx.shadowBlur=l.glow;} ctx.drawImage(img,-l.width*0.5,-l.height*0.5,l.width,l.height); }
@@ -892,13 +915,13 @@ function loop(now){
   const ev=evalAllLayers(simTime);
   latestEvaluated=ev;
 
-  ev.filter(l=>(((l.type==='text'||l.type==='svg')&&l.material==='solid')||l.type==='image')&&l.layerOrder==='below').forEach(l=>draw2D(bgCtx,l,false));
+  ev.filter(l=>(((l.type==='text'||l.type==='svg')&&(l.material==='solid'||l.material==='media-mask'))||l.type==='image')&&l.layerOrder==='below').forEach(l=>draw2D(bgCtx,l,false));
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,bgTex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bgC);
   blurPass(bgTex,fH1,1.4,0); blurPass(fH1.tex,fH2,0,1.4);
   blurPass(fH2.tex,fQ1,1.8,0); blurPass(fQ1.tex,fQ2,0,1.8);
   blurPass(fQ2.tex,fE1,2.0,0); blurPass(fE1.tex,fE2,0,2.0);
 
-  const gts=ev.filter(l=>(l.type==='text'||l.type==='svg')&&l.visible&&l.material!=='solid'&&l.opacity>0.002);
+  const gts=ev.filter(l=>(l.type==='text'||l.type==='svg')&&l.visible&&(l.material==='liquid-glass'||l.material==='frosted')&&l.opacity>0.002);
   if(gts.length){
     txtCtx.clearRect(0,0,w,h); gts.forEach(l=>draw2D(txtCtx,l,true));
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D,glassTxtTex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,txtC);
@@ -955,7 +978,7 @@ function loop(now){
   outCtx.scale(cam.zoom||1, cam.zoom||1);
   outCtx.translate(-w*0.5,-h*0.5);
   outCtx.drawImage(glC,0,0);
-  ev.filter(l=>(((l.type==='text'||l.type==='svg')&&l.material==='solid')||l.type==='image')&&l.layerOrder==='above').forEach(l=>draw2D(outCtx,l,false));
+  ev.filter(l=>(((l.type==='text'||l.type==='svg')&&(l.material==='solid'||l.material==='media-mask'))||l.type==='image')&&l.layerOrder==='above').forEach(l=>draw2D(outCtx,l,false));
   outCtx.restore();
   requestAnimationFrame(loop);
 }

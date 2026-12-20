@@ -45,6 +45,8 @@ import { RightInspector } from './components/RightInspector';
 import { Timeline } from './components/Timeline';
 import { ExportModal } from './components/ExportModal';
 import { AppSettings, DEFAULT_APP_SETTINGS, SettingsModal } from './components/SettingsModal';
+import { CommandItem, CommandPaletteModal } from './components/CommandPaletteModal';
+import { useLang } from './i18n';
 
 const AUTOSAVE_KEY = 'liquid_studio_v4_autosave';
 const SETTINGS_KEY = 'liquid_studio_settings_v1';
@@ -155,7 +157,9 @@ export const App: React.FC = () => {
   const [exportProgress, setExportProgress] = useState(0);
   const [showExportModal, setShowExportModal] = useState(false);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [showCommandPalette, setShowCommandPalette] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(loadAppSettings);
+  const { toggleLang } = useLang();
   const [savedLabel, setSavedLabel] = useState('');
   const [audioTrack, setAudioTrack] = useState<AudioTrackData | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -1254,6 +1258,12 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+K / Cmd+K opens Command Palette from anywhere
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowCommandPalette((v) => !v);
+        return;
+      }
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -1526,6 +1536,310 @@ export const App: React.FC = () => {
 
   const selectedLayer = scene.layers.find((l) => l.id === selectedId) ?? null;
 
+  const paletteCommands: CommandItem[] = [
+    {
+      id: 'add-text-media',
+      categoryRu: 'Создать',
+      categoryEn: 'Add',
+      labelRu: 'Текст с заливкой фото/видео (Text Media Mask)',
+      labelEn: 'Add Text with Photo/Video Media Mask',
+      keywords: 'text media mask video photo буквы маска видео фото',
+      run: () => {
+        const txt = createDefaultText(sceneRef.current.layers.length + 1);
+        txt.name = 'Media Mask Text';
+        txt.text = 'LIQUID';
+        txt.fontSize = 190;
+        txt.material = 'media-mask';
+        commitScene((prev) => ({ ...prev, layers: [...prev.layers, txt] }));
+        setSelectedId(txt.id);
+      },
+    },
+    {
+      id: 'add-text',
+      categoryRu: 'Создать',
+      categoryEn: 'Add',
+      labelRu: 'Добавить текст',
+      labelEn: 'Add Text Layer',
+      keywords: 'text typography шрифт',
+      run: handleAddText,
+    },
+    {
+      id: 'add-squircle',
+      categoryRu: 'Создать',
+      categoryEn: 'Add',
+      labelRu: 'Добавить Liquid Glass Squircle',
+      labelEn: 'Add Liquid Glass Squircle',
+      keywords: 'shape glass стекло квадрат',
+      run: () => handleAddShape('squircle'),
+    },
+    {
+      id: 'add-circle',
+      categoryRu: 'Создать',
+      categoryEn: 'Add',
+      labelRu: 'Добавить круг / сферу',
+      labelEn: 'Add Circle / Orb',
+      keywords: 'circle sphere metaball',
+      run: () => handleAddShape('circle'),
+    },
+    {
+      id: 'add-blob',
+      categoryRu: 'Создать',
+      categoryEn: 'Add',
+      labelRu: 'Добавить живой Блоб',
+      labelEn: 'Add Animated Blob',
+      keywords: 'blob liquid',
+      run: () => handleAddShape('blob'),
+    },
+    {
+      id: 'add-pen',
+      categoryRu: 'Создать',
+      categoryEn: 'Add',
+      labelRu: 'Добавить свободную форму (Pen Tool)',
+      labelEn: 'Add Freeform Polygon (Pen Tool)',
+      keywords: 'pen custom poly polygon vector точки',
+      run: () => handleAddShape('custom-poly'),
+    },
+    {
+      id: 'add-page',
+      categoryRu: 'Экраны',
+      categoryEn: 'Pages',
+      labelRu: 'Добавить новый экран (Magic Move)',
+      labelEn: 'Add New Screen (Magic Move)',
+      keywords: 'page screen artboard magic move',
+      run: handleAddPage,
+    },
+    {
+      id: 'add-group',
+      categoryRu: 'Слои',
+      categoryEn: 'Layers',
+      labelRu: 'Создать окно-группу слоёв',
+      labelEn: 'Create Layer Group / Window',
+      keywords: 'group folder window папка',
+      run: handleCreateGroup,
+    },
+    ...(selectedLayer?.type === 'shape'
+      ? [
+          {
+            id: 'preset-liquid-glass',
+            categoryRu: 'Стекло',
+            categoryEn: 'Glass',
+            labelRu: 'Пресет: Liquid Glass (для выбранной фигуры)',
+            labelEn: 'Apply Preset: Liquid Glass',
+            keywords: 'glass refraction preset стекло преломление',
+            run: () =>
+              updateLayer(
+                selectedLayer.id,
+                { material: 'liquid-glass', blur: 12, refraction: 75, chromatic: 48, thickness: 68, specular: 90, tintOpacity: 0.14, mergeGroup: 0 },
+                true
+              ),
+          },
+          {
+            id: 'preset-frosted',
+            categoryRu: 'Стекло',
+            categoryEn: 'Glass',
+            labelRu: 'Пресет: Frosted (матовое стекло)',
+            labelEn: 'Apply Preset: Frosted Glass',
+            keywords: 'frosted blur matte блюр',
+            run: () =>
+              updateLayer(
+                selectedLayer.id,
+                { material: 'frosted', blur: 24, refraction: 0, chromatic: 12, specular: 65, tintOpacity: 0.24, mergeGroup: 0 },
+                true
+              ),
+          },
+          {
+            id: 'preset-metaball',
+            categoryRu: 'Стекло',
+            categoryEn: 'Glass',
+            labelRu: 'Пресет: Metaball (слипание G1)',
+            labelEn: 'Apply Preset: Metaball (G1 Merge)',
+            keywords: 'metaball gooey merge слипание',
+            run: () =>
+              updateLayer(
+                selectedLayer.id,
+                { material: 'liquid-glass', blur: 12, refraction: 78, chromatic: 46, thickness: 70, specular: 92, tintOpacity: 0.14, mergeGroup: 1, mergeStrength: 95 },
+                true
+              ),
+          },
+          {
+            id: 'shape-media-mask',
+            categoryRu: 'Маска',
+            categoryEn: 'Mask',
+            labelRu: 'Включить Media Mask на выбранной фигуре',
+            labelEn: 'Switch Selected Shape to Media Mask',
+            keywords: 'media mask photo video clipping',
+            run: () => updateLayer(selectedLayer.id, { material: 'media-mask' }, true),
+          },
+        ]
+      : []),
+    ...(selectedLayer?.type === 'text'
+      ? [
+          {
+            id: 'text-media-mask',
+            categoryRu: 'Текст',
+            categoryEn: 'Text',
+            labelRu: 'Залить выбранный текст фото/видео (Media Mask)',
+            labelEn: 'Switch Selected Text to Photo/Video Media Mask',
+            keywords: 'media mask video photo clipping text буквы',
+            run: () => updateLayer(selectedLayer.id, { material: 'media-mask' }, true),
+          },
+          {
+            id: 'text-liquid-glass',
+            categoryRu: 'Текст',
+            categoryEn: 'Text',
+            labelRu: 'Сделать выбранный текст Liquid Glass',
+            labelEn: 'Switch Selected Text to Liquid Glass',
+            keywords: 'glass text стекло',
+            run: () => updateLayer(selectedLayer.id, { material: 'liquid-glass' }, true),
+          },
+        ]
+      : []),
+    {
+      id: 'toggle-play',
+      categoryRu: 'Таймлайн',
+      categoryEn: 'Timeline',
+      labelRu: isPlaying ? 'Пауза' : 'Воспроизвести',
+      labelEn: isPlaying ? 'Pause Timeline' : 'Play Timeline',
+      shortcut: 'Space',
+      run: () => {
+        rangeEndRef.current = null;
+        setIsPlaying((p) => {
+          if (p) setCurrentTime(timeRef.current);
+          return !p;
+        });
+      },
+    },
+    {
+      id: 'mode-site-builder',
+      categoryRu: 'Режим',
+      categoryEn: 'Mode',
+      labelRu: mode === 'editor' ? 'Открыть Билдер сайтов' : 'Вернуться в Редактор',
+      labelEn: mode === 'editor' ? 'Switch to Site Builder' : 'Switch to Motion Editor',
+      keywords: 'site builder website editor',
+      run: () => setMode((m) => (m === 'editor' ? 'site-builder' : 'editor')),
+    },
+    {
+      id: 'toggle-preview',
+      categoryRu: 'Режим',
+      categoryEn: 'Mode',
+      labelRu: previewMode ? 'Выйти из теста сайта' : 'Запустить Тест сайта (Live)',
+      labelEn: previewMode ? 'Exit Live Site Preview' : 'Test Interactive Site Live',
+      keywords: 'preview test site magic move',
+      run: handleTogglePreview,
+    },
+    {
+      id: 'export-mp4',
+      categoryRu: 'Экспорт',
+      categoryEn: 'Export',
+      labelRu: 'Экспорт видео MP4 (H.264 + AAC)',
+      labelEn: 'Export MP4 Video (H.264 + AAC)',
+      keywords: 'mp4 video render export',
+      run: handleExportVideo,
+    },
+    {
+      id: 'export-site',
+      categoryRu: 'Экспорт',
+      categoryEn: 'Export',
+      labelRu: 'Собрать сайт (HTML / React / ZIP)',
+      labelEn: 'Export Interactive Site (HTML / React / ZIP)',
+      keywords: 'html react zip website export',
+      run: () => {
+        syncActivePageSnapshot();
+        setShowExportModal(true);
+      },
+    },
+    {
+      id: 'export-png',
+      categoryRu: 'Экспорт',
+      categoryEn: 'Export',
+      labelRu: 'Сохранить кадр PNG',
+      labelEn: 'Export PNG Frame',
+      keywords: 'png screenshot image',
+      run: handleExportPNG,
+    },
+    {
+      id: 'save-project',
+      categoryRu: 'Проект',
+      categoryEn: 'Project',
+      labelRu: 'Сохранить проект (.liquid.json)',
+      labelEn: 'Save Project (.liquid.json)',
+      shortcut: 'Ctrl+S',
+      run: handleSaveProject,
+    },
+    {
+      id: 'open-settings',
+      categoryRu: 'Настройки',
+      categoryEn: 'Settings',
+      labelRu: 'Открыть настройки программы',
+      labelEn: 'Open Settings',
+      keywords: 'settings preferences language quality fps',
+      run: () => setShowSettingsModal(true),
+    },
+    {
+      id: 'toggle-lang',
+      categoryRu: 'Настройки',
+      categoryEn: 'Settings',
+      labelRu: 'Переключить язык (RU ↔ EN)',
+      labelEn: 'Toggle Language (EN ↔ RU)',
+      keywords: 'language english russian язык',
+      run: toggleLang,
+    },
+    {
+      id: 'scale-50',
+      categoryRu: 'Рендер',
+      categoryEn: 'Render',
+      labelRu: 'Качество превью: 50% (Быстро)',
+      labelEn: 'Preview Quality: 50% (Fast)',
+      keywords: 'performance lag scale fps',
+      run: () => handleUpdateSettings({ previewScale: 0.5 }),
+    },
+    {
+      id: 'scale-100',
+      categoryRu: 'Рендер',
+      categoryEn: 'Render',
+      labelRu: 'Качество превью: 100% (Нативно)',
+      labelEn: 'Preview Quality: 100% (Native)',
+      keywords: 'quality scale full',
+      run: () => handleUpdateSettings({ previewScale: 1 }),
+    },
+    {
+      id: 'toggle-fps',
+      categoryRu: 'Рендер',
+      categoryEn: 'Render',
+      labelRu: 'Показать / скрыть FPS-счётчик',
+      labelEn: 'Toggle FPS Counter',
+      keywords: 'fps performance counter',
+      run: () => handleUpdateSettings({ showFps: !settings.showFps }),
+    },
+    {
+      id: 'undo',
+      categoryRu: 'Правка',
+      categoryEn: 'Edit',
+      labelRu: 'Отменить действие (Undo)',
+      labelEn: 'Undo',
+      shortcut: 'Ctrl+Z',
+      run: handleUndo,
+    },
+    {
+      id: 'redo',
+      categoryRu: 'Правка',
+      categoryEn: 'Edit',
+      labelRu: 'Повторить действие (Redo)',
+      labelEn: 'Redo',
+      shortcut: 'Ctrl+Y',
+      run: handleRedo,
+    },
+    ...SCENE_PRESETS.map((p) => ({
+      id: `preset_${p.id}`,
+      categoryRu: 'Шаблон',
+      categoryEn: 'Preset',
+      labelRu: `Загрузить заготовку: ${p.label}`,
+      labelEn: `Load Preset: ${p.label}`,
+      keywords: 'template preset scene шаблон',
+      run: () => handleLoadPreset(p.id),
+    })),
+  ];
+
   if (webglError) {
     return (
       <div style={{ padding: 32, color: '#fca5a5', fontFamily: 'var(--font-mono)' }}>
@@ -1562,6 +1876,7 @@ export const App: React.FC = () => {
           setShowExportModal(true);
         }}
         onOpenSettings={() => setShowSettingsModal(true)}
+        onOpenCommandPalette={() => setShowCommandPalette(true)}
       />
 
       {mode === 'site-builder' ? (
@@ -1823,6 +2138,13 @@ export const App: React.FC = () => {
           onUpdateSettings={handleUpdateSettings}
           onResetProject={handleResetProject}
           onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+
+      {showCommandPalette && (
+        <CommandPaletteModal
+          commands={paletteCommands}
+          onClose={() => setShowCommandPalette(false)}
         />
       )}
     </div>

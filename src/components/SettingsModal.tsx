@@ -292,6 +292,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 }}
               >
                 {[
+                  [t('Поиск по всем командам', 'Open Command Palette'), 'Ctrl+K'],
                   [t('Старт / Пауза таймлайна', 'Play / Pause timeline'), 'Space'],
                   [t('Отменить / Повторить', 'Undo / Redo'), 'Ctrl+Z / Ctrl+Y'],
                   [t('Дублировать слой', 'Duplicate selected layer'), 'Ctrl+D'],

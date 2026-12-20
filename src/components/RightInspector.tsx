@@ -2,6 +2,8 @@ import React, { useRef, useState } from 'react';
 import {
   Box,
   Camera,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Diamond,
   Film,
@@ -121,6 +123,46 @@ const SliderProp: React.FC<{
   );
 };
 
+const CollapsibleSection: React.FC<{
+  title: React.ReactNode;
+  badge?: string;
+  defaultOpen?: boolean;
+  children: React.ReactNode;
+}> = ({ title, badge, defaultOpen = false, children }) => {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="panel-section">
+      <div
+        className="section-title"
+        style={{ cursor: 'pointer', marginBottom: open ? 8 : 0, userSelect: 'none' }}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+          {title}
+        </span>
+        {badge && (
+          <span
+            style={{
+              fontSize: 9,
+              padding: '1px 5px',
+              borderRadius: 3,
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border)',
+              color: 'var(--text-muted)',
+              textTransform: 'none',
+              letterSpacing: 0,
+            }}
+          >
+            {badge}
+          </span>
+        )}
+      </div>
+      {open && children}
+    </div>
+  );
+};
+
 const ANCHOR_POINTS: Array<[number, number, string]> = [
   [0, 0, 'Верх-лево'],
   [0.5, 0, 'Верх-центр'],
@@ -159,6 +201,8 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
   const bgVidInput = useRef<HTMLInputElement>(null);
   const maskImgInput = useRef<HTMLInputElement>(null);
   const maskVidInput = useRef<HTMLInputElement>(null);
+  const textMaskImgInput = useRef<HTMLInputElement>(null);
+  const textMaskVidInput = useRef<HTMLInputElement>(null);
 
   // === SCENE INSPECTOR (Background + Post/Motion Blur + Camera) ===
   if (!selectedLayer) {
@@ -536,59 +580,80 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
       {/* ==================== TAB 1: DESIGN ==================== */}
       {layerTab === 'design' && (
         <>
-          <div className="panel-section">
-            <div className="section-title">
-              <span>{t('Трансформация', 'Transform')}</span>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, 12px)',
-                  gap: 2,
-                  padding: 3,
-                  background: 'var(--bg-root)',
-                  borderRadius: 4,
-                  border: '1px solid var(--border)',
-                }}
-                title="Якорная точка (от какой стороны растёт размер)"
-              >
-                {ANCHOR_POINTS.map(([ax, ay, title]) => {
-                  const active =
-                    Math.abs((selectedLayer.anchorX ?? 0.5) - ax) < 0.05 &&
-                    Math.abs((selectedLayer.anchorY ?? 0.5) - ay) < 0.05;
-                  return (
-                    <button
-                      key={title}
-                      title={title}
-                      onClick={() => onUpdateLayer(selectedLayer.id, { anchorX: ax, anchorY: ay })}
-                      style={{
-                        width: 12,
-                        height: 12,
-                        borderRadius: 2,
-                        border: 'none',
-                        cursor: 'pointer',
-                        background: active ? 'var(--accent)' : 'var(--bg-hover)',
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-
-            <SliderProp label="Позиция X" value={ev.x} min={-0.3} max={1.3} step={0.005} kfActive={hasKfAtNow('x')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'x', ev.x)} onChange={(v) => setNum('x', v)} />
-            <SliderProp label="Позиция Y" value={ev.y} min={-0.3} max={1.3} step={0.005} kfActive={hasKfAtNow('y')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'y', ev.y)} onChange={(v) => setNum('y', v)} />
-            <SliderProp label="Ширина" value={ev.width} min={20} max={1920} unit="px" kfActive={hasKfAtNow('width')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'width', ev.width)} onChange={(v) => setNum('width', v)} />
-            <SliderProp label="Высота" value={ev.height} min={20} max={1920} unit="px" kfActive={hasKfAtNow('height')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'height', ev.height)} onChange={(v) => setNum('height', v)} />
-            <SliderProp label="Поворот" value={ev.rotation} min={-360} max={360} unit="°" kfActive={hasKfAtNow('rotation')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'rotation', ev.rotation)} onChange={(v) => setNum('rotation', v)} />
-            <SliderProp label="Прозрачность" value={ev.opacity} min={0} max={1} step={0.01} kfActive={hasKfAtNow('opacity')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'opacity', ev.opacity)} onChange={(v) => setNum('opacity', v)} />
-          </div>
-
-          {/* SHAPE CONTROLS */}
+          {/* SHAPE CONTROLS (Essential open by default + 1-click Glass Presets + Advanced collapsed) */}
           {selectedLayer.type === 'shape' && (() => {
             const s = ev as ShapeLayer;
+            const applyGlassPreset = (preset: 'liquid-glass' | 'frosted' | 'metaball') => {
+              if (preset === 'liquid-glass') {
+                onUpdateLayer(s.id, {
+                  material: 'liquid-glass',
+                  blur: 12,
+                  refraction: 75,
+                  chromatic: 48,
+                  thickness: 68,
+                  specular: 90,
+                  tintOpacity: 0.14,
+                  mergeGroup: 0,
+                });
+              } else if (preset === 'frosted') {
+                onUpdateLayer(s.id, {
+                  material: 'frosted',
+                  blur: 24,
+                  refraction: 0,
+                  chromatic: 12,
+                  specular: 65,
+                  tintOpacity: 0.24,
+                  mergeGroup: 0,
+                });
+              } else {
+                onUpdateLayer(s.id, {
+                  material: 'liquid-glass',
+                  blur: 12,
+                  refraction: 78,
+                  chromatic: 46,
+                  thickness: 70,
+                  specular: 92,
+                  tintOpacity: 0.14,
+                  mergeGroup: 1,
+                  mergeStrength: 95,
+                });
+              }
+            };
             return (
               <>
+                {/* 1-Click Glass Presets */}
                 <div className="panel-section">
-                  <div className="section-title"><span>{t('Форма & Слипание', 'Shape & Metaballs')}</span></div>
+                  <div className="section-title">
+                    <span>{t('Пресеты стекла', 'Glass Presets')}</span>
+                  </div>
+                  <div className="seg-control">
+                    <button
+                      className={`seg-btn ${s.material === 'liquid-glass' && s.mergeGroup === 0 ? 'active' : ''}`}
+                      onClick={() => applyGlassPreset('liquid-glass')}
+                    >
+                      Liquid Glass
+                    </button>
+                    <button
+                      className={`seg-btn ${s.material === 'frosted' ? 'active' : ''}`}
+                      onClick={() => applyGlassPreset('frosted')}
+                    >
+                      Frosted
+                    </button>
+                    <button
+                      className={`seg-btn ${s.mergeGroup > 0 ? 'active' : ''}`}
+                      onClick={() => applyGlassPreset('metaball')}
+                    >
+                      Metaball
+                    </button>
+                  </div>
+                </div>
+
+                {/* Essential Controls (Open by default: Size, Shape, Material, Color, Refraction) */}
+                <div className="panel-section">
+                  <div className="section-title"><span>{t('Основные', 'Essentials')}</span></div>
+                  <SliderProp label="Ширина" value={ev.width} min={20} max={1920} unit="px" kfActive={hasKfAtNow('width')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'width', ev.width)} onChange={(v) => setNum('width', v)} />
+                  <SliderProp label="Высота" value={ev.height} min={20} max={1920} unit="px" kfActive={hasKfAtNow('height')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'height', ev.height)} onChange={(v) => setNum('height', v)} />
+
                   <div className="prop-row">
                     <select
                       className="select"
@@ -603,17 +668,17 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
                         });
                       }}
                     >
-                      <option value="rect">Прямоугольник</option>
+                      <option value="rect">{t('Прямоугольник', 'Rectangle')}</option>
                       <option value="squircle">Squircle (Apple)</option>
-                      <option value="circle">Круг / Эллипс</option>
-                      <option value="capsule">Капсула</option>
-                      <option value="polygon">Полигон</option>
-                      <option value="star">Звезда</option>
-                      <option value="ring">Кольцо</option>
-                      <option value="heart">Сердце</option>
-                      <option value="diamond">Искра / Ромб</option>
-                      <option value="blob">Живой Блоб</option>
-                      <option value="custom-poly">Свободная форма (Pen точки!)</option>
+                      <option value="circle">{t('Круг / Эллипс', 'Circle / Ellipse')}</option>
+                      <option value="capsule">{t('Капсула', 'Capsule')}</option>
+                      <option value="polygon">{t('Полигон', 'Polygon')}</option>
+                      <option value="star">{t('Звезда', 'Star')}</option>
+                      <option value="ring">{t('Кольцо', 'Ring')}</option>
+                      <option value="heart">{t('Сердце', 'Heart')}</option>
+                      <option value="diamond">{t('Искра / Ромб', 'Sparkle / Diamond')}</option>
+                      <option value="blob">{t('Живой Блоб', 'Animated Blob')}</option>
+                      <option value="custom-poly">{t('Свободная форма (Pen)', 'Custom Polygon (Pen)')}</option>
                     </select>
                   </div>
 
@@ -632,7 +697,7 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
                           });
                         }}
                       >
-                        <Plus size={11} /> Точка ({s.customPoints?.length ?? 5}/8)
+                        <Plus size={11} /> {t('Точка', 'Point')} ({s.customPoints?.length ?? 5}/8)
                       </button>
                       <button
                         className="btn btn-sm"
@@ -642,38 +707,11 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
                           if (cur.length > 3) onUpdateLayer(s.id, { customPoints: cur.slice(0, -1) });
                         }}
                       >
-                        − Точка
+                        − {t('Точка', 'Point')}
                       </button>
                     </div>
                   )}
 
-                  {s.shapeKind !== 'circle' && s.shapeKind !== 'ring' && s.shapeKind !== 'heart' && s.shapeKind !== 'blob' && (
-                    <SliderProp label="Скругление углов" value={s.cornerRadius} min={0} max={400} unit="px" kfActive={hasKfAtNow('cornerRadius')} onToggleKf={() => onToggleKeyframe(s.id, 'cornerRadius', s.cornerRadius)} onChange={(v) => setNum('cornerRadius', v)} />
-                  )}
-                  {(s.shapeKind === 'polygon' || s.shapeKind === 'star') && (
-                    <SliderProp label={s.shapeKind === 'star' ? 'Лучи' : 'Углы'} value={s.sides} min={3} max={12} onChange={(v) => onUpdateLayer(s.id, { sides: Math.round(v) })} />
-                  )}
-                  {(s.shapeKind === 'star' || s.shapeKind === 'ring') && (
-                    <SliderProp label={s.shapeKind === 'ring' ? 'Толщина кольца' : 'Острота'} value={s.innerRatio} min={0.1} max={0.85} step={0.01} onChange={(v) => onUpdateLayer(s.id, { innerRatio: v })} />
-                  )}
-
-                  <div className="prop-row" style={{ marginTop: 4 }}>
-                    <span className="prop-label">{t('Группа слипания (Metaballs)', 'Merge Group (Metaballs)')}</span>
-                    <div className="seg-control">
-                      {[0, 1, 2, 3, 4].map((g) => (
-                        <button key={g} className={`seg-btn ${s.mergeGroup === g ? 'active' : ''}`} onClick={() => onUpdateLayer(s.id, { mergeGroup: g })}>
-                          {g === 0 ? t('Выкл', 'Off') : `G${g}`}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  {s.mergeGroup > 0 && (
-                    <SliderProp label="Вязкость слияния" value={s.mergeStrength} min={0} max={180} unit="px" kfActive={hasKfAtNow('mergeStrength')} onToggleKf={() => onToggleKeyframe(s.id, 'mergeStrength', s.mergeStrength)} onChange={(v) => setNum('mergeStrength', v)} />
-                  )}
-                </div>
-
-                <div className="panel-section">
-                  <div className="section-title"><span>{t('Материал & Маска', 'Material & Mask')}</span></div>
                   <div className="prop-row">
                     <select
                       className="select"
@@ -729,40 +767,68 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
                     </div>
                   )}
 
-                  {(s.material === 'liquid-glass' || s.material === 'frosted') && (
-                    <>
-                      <SliderProp label="Блюр" value={s.blur} min={0} max={55} unit="px" kfActive={hasKfAtNow('blur')} onToggleKf={() => onToggleKeyframe(s.id, 'blur', s.blur)} onChange={(v) => setNum('blur', v)} />
-                      {s.material === 'liquid-glass' && (
-                        <>
-                          <SliderProp label="Преломление" value={s.refraction} min={0} max={100} unit="%" kfActive={hasKfAtNow('refraction')} onToggleKf={() => onToggleKeyframe(s.id, 'refraction', s.refraction)} onChange={(v) => setNum('refraction', v)} />
-                          <SliderProp label="Толщина линзы" value={s.thickness} min={10} max={100} unit="%" onChange={(v) => onUpdateLayer(s.id, { thickness: v })} />
-                          <SliderProp label="Дисперсия RGB" value={s.chromatic} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(s.id, { chromatic: v })} />
-                        </>
-                      )}
-                      <SliderProp label="Блик края" value={s.specular} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(s.id, { specular: v })} />
-                      <SliderProp label="Тинт" value={s.tintOpacity} min={0} max={0.8} step={0.02} onChange={(v) => onUpdateLayer(s.id, { tintOpacity: v })} />
-                    </>
-                  )}
-
                   {s.material !== 'media-mask' && (
                     <div className="grid-2" style={{ marginBottom: 8 }}>
                       <div className="color-row">
                         <input type="color" className="color-swatch" value={s.color1} onChange={(e) => onUpdateLayer(s.id, { color1: e.target.value })} />
-                        <span className="prop-label">{s.material === 'gradient' ? 'Цвет 1' : 'Цвет'}</span>
+                        <span className="prop-label">{s.material === 'gradient' ? t('Цвет 1', 'Color 1') : t('Цвет', 'Color')}</span>
                       </div>
                       {s.material === 'gradient' && (
                         <div className="color-row">
                           <input type="color" className="color-swatch" value={s.color2} onChange={(e) => onUpdateLayer(s.id, { color2: e.target.value })} />
-                          <span className="prop-label">Цвет 2</span>
+                          <span className="prop-label">{t('Цвет 2', 'Color 2')}</span>
                         </div>
                       )}
                     </div>
                   )}
 
+                  {s.material === 'liquid-glass' && (
+                    <SliderProp label="Преломление" value={s.refraction} min={0} max={100} unit="%" kfActive={hasKfAtNow('refraction')} onToggleKf={() => onToggleKeyframe(s.id, 'refraction', s.refraction)} onChange={(v) => setNum('refraction', v)} />
+                  )}
+                  {(s.material === 'liquid-glass' || s.material === 'frosted') && (
+                    <SliderProp label="Блюр" value={s.blur} min={0} max={55} unit="px" kfActive={hasKfAtNow('blur')} onToggleKf={() => onToggleKeyframe(s.id, 'blur', s.blur)} onChange={(v) => setNum('blur', v)} />
+                  )}
+                  {s.shapeKind !== 'circle' && s.shapeKind !== 'ring' && s.shapeKind !== 'heart' && s.shapeKind !== 'blob' && (
+                    <SliderProp label="Скругление углов" value={s.cornerRadius} min={0} max={400} unit="px" kfActive={hasKfAtNow('cornerRadius')} onToggleKf={() => onToggleKeyframe(s.id, 'cornerRadius', s.cornerRadius)} onChange={(v) => setNum('cornerRadius', v)} />
+                  )}
+                </div>
+
+                {/* Advanced: Optics, Metaballs, Stroke & Glow (Collapsed by default!) */}
+                <CollapsibleSection title={t('Оптика, Метаболы & Обводка', 'Optics, Metaballs & Stroke')} badge="Advanced" defaultOpen={false}>
+                  {(s.shapeKind === 'polygon' || s.shapeKind === 'star') && (
+                    <SliderProp label={s.shapeKind === 'star' ? 'Лучи' : 'Углы'} value={s.sides} min={3} max={12} onChange={(v) => onUpdateLayer(s.id, { sides: Math.round(v) })} />
+                  )}
+                  {(s.shapeKind === 'star' || s.shapeKind === 'ring') && (
+                    <SliderProp label={s.shapeKind === 'ring' ? 'Толщина кольца' : 'Острота'} value={s.innerRatio} min={0.1} max={0.85} step={0.01} onChange={(v) => onUpdateLayer(s.id, { innerRatio: v })} />
+                  )}
+                  <div className="prop-row" style={{ marginTop: 2 }}>
+                    <span className="prop-label">{t('Группа слипания (Metaballs)', 'Merge Group (Metaballs)')}</span>
+                    <div className="seg-control">
+                      {[0, 1, 2, 3, 4].map((g) => (
+                        <button key={g} className={`seg-btn ${s.mergeGroup === g ? 'active' : ''}`} onClick={() => onUpdateLayer(s.id, { mergeGroup: g })}>
+                          {g === 0 ? t('Выкл', 'Off') : `G${g}`}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {s.mergeGroup > 0 && (
+                    <SliderProp label="Вязкость слияния" value={s.mergeStrength} min={0} max={180} unit="px" kfActive={hasKfAtNow('mergeStrength')} onToggleKf={() => onToggleKeyframe(s.id, 'mergeStrength', s.mergeStrength)} onChange={(v) => setNum('mergeStrength', v)} />
+                  )}
+                  {s.material === 'liquid-glass' && (
+                    <>
+                      <SliderProp label="Толщина линзы" value={s.thickness} min={10} max={100} unit="%" onChange={(v) => onUpdateLayer(s.id, { thickness: v })} />
+                      <SliderProp label="Дисперсия RGB" value={s.chromatic} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(s.id, { chromatic: v })} />
+                    </>
+                  )}
+                  {(s.material === 'liquid-glass' || s.material === 'frosted') && (
+                    <>
+                      <SliderProp label="Блик края" value={s.specular} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(s.id, { specular: v })} />
+                      <SliderProp label="Тинт" value={s.tintOpacity} min={0} max={0.8} step={0.02} onChange={(v) => onUpdateLayer(s.id, { tintOpacity: v })} />
+                    </>
+                  )}
                   {s.material === 'gradient' && (
                     <SliderProp label="Угол градиента" value={s.gradientAngle} min={0} max={360} unit="°" onChange={(v) => onUpdateLayer(s.id, { gradientAngle: v })} />
                   )}
-
                   <SliderProp label="Свечение (Glow)" value={s.glow} min={0} max={100} unit="%" kfActive={hasKfAtNow('glow')} onToggleKf={() => onToggleKeyframe(s.id, 'glow', s.glow)} onChange={(v) => setNum('glow', v)} />
                   <div className="grid-2" style={{ marginBottom: 6 }}>
                     <div className="color-row">
@@ -771,71 +837,136 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
                     </div>
                     <div className="color-row">
                       <input type="color" className="color-swatch" value={s.strokeColor} onChange={(e) => onUpdateLayer(s.id, { strokeColor: e.target.value })} />
-                      <span className="prop-label">Обводка</span>
+                      <span className="prop-label">{t('Обводка', 'Stroke')}</span>
                     </div>
                   </div>
                   <SliderProp label="Толщина обводки" value={s.strokeWidth} min={0} max={16} step={0.5} unit="px" onChange={(v) => onUpdateLayer(s.id, { strokeWidth: v })} />
-                </div>
+                </CollapsibleSection>
               </>
             );
           })()}
 
-          {/* TEXT CONTROLS */}
+          {/* TEXT CONTROLS (with easy-to-find Photo/Video Text Media Mask!) */}
           {selectedLayer.type === 'text' && (() => {
-            const t = ev as TextLayer;
+            const txt = ev as TextLayer;
             return (
-              <div className="panel-section">
-                <div className="section-title"><span>{lang === 'en' ? 'Typography' : 'Типографика'}</span></div>
-                <div className="prop-row">
-                  <textarea className="textarea" value={t.text} onChange={(e) => onUpdateLayer(t.id, { text: e.target.value })} />
-                </div>
-                <div className="prop-row">
-                  <div className="seg-control">
-                    {([['solid', lang === 'en' ? 'Solid' : 'Обычный'], ['liquid-glass', lang === 'en' ? 'Glass' : 'Стекло'], ['frosted', lang === 'en' ? 'Blur' : 'Блюр']] as Array<[TextMaterialKind, string]>).map(([m, label]) => (
-                      <button key={m} className={`seg-btn ${t.material === m ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { material: m })}>{label}</button>
-                    ))}
+              <>
+                <div className="panel-section">
+                  <div className="section-title"><span>{t('Типографика', 'Typography')}</span></div>
+                  <div className="prop-row">
+                    <textarea className="textarea" value={txt.text} onChange={(e) => onUpdateLayer(txt.id, { text: e.target.value })} />
                   </div>
-                </div>
-                {t.material === 'solid' && (
                   <div className="prop-row">
                     <div className="seg-control">
-                      <button className={`seg-btn ${t.layerOrder === 'below' ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { layerOrder: 'below' })}>{lang === 'en' ? 'Under Glass' : 'Под стеклом'}</button>
-                      <button className={`seg-btn ${t.layerOrder === 'above' ? 'active' : ''}`} onClick={() => onUpdateLayer(t.id, { layerOrder: 'above' })}>{lang === 'en' ? 'Above Glass' : 'Поверх стекла'}</button>
+                      {([
+                        ['solid', t('Цвет', 'Solid')],
+                        ['liquid-glass', t('Стекло', 'Glass')],
+                        ['frosted', t('Блюр', 'Blur')],
+                        ['media-mask', t('Медиа', 'Media')],
+                      ] as Array<[TextMaterialKind, string]>).map(([m, label]) => (
+                        <button
+                          key={m}
+                          className={`seg-btn ${txt.material === m ? 'active' : ''}`}
+                          onClick={() => onUpdateLayer(txt.id, { material: m })}
+                        >
+                          {label}
+                        </button>
+                      ))}
                     </div>
                   </div>
-                )}
-                <div className="prop-row">
-                  <select className="select" value={t.fontFamily} onChange={(e) => onUpdateLayer(t.id, { fontFamily: e.target.value })}>
-                    {FONT_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
-                  </select>
-                </div>
-                <SliderProp label="Размер" value={t.fontSize} min={12} max={420} unit="px" onChange={(v) => onUpdateLayer(t.id, { fontSize: v })} />
-                <SliderProp label="Интервал" value={t.letterSpacing} min={-20} max={40} unit="px" onChange={(v) => onUpdateLayer(t.id, { letterSpacing: v })} />
-                <SliderProp label="Блюр" value={t.blur} min={0} max={50} unit="px" kfActive={hasKfAtNow('blur')} onToggleKf={() => onToggleKeyframe(t.id, 'blur', t.blur)} onChange={(v) => setNum('blur', v)} />
-                {t.material !== 'solid' && (
-                  <>
-                    {t.material === 'liquid-glass' && (
-                      <>
-                        <SliderProp label="Преломление" value={t.refraction} min={0} max={100} unit="%" kfActive={hasKfAtNow('refraction')} onToggleKf={() => onToggleKeyframe(t.id, 'refraction', t.refraction)} onChange={(v) => setNum('refraction', v)} />
-                        <SliderProp label="Дисперсия RGB" value={t.chromatic} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(t.id, { chromatic: v })} />
-                      </>
-                    )}
-                    <SliderProp label="Блик" value={t.specular} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(t.id, { specular: v })} />
-                    <SliderProp label="Тинт" value={t.tintOpacity} min={0} max={0.85} step={0.02} onChange={(v) => onUpdateLayer(t.id, { tintOpacity: v })} />
-                  </>
-                )}
-                <SliderProp label="Glow" value={t.glow} min={0} max={60} unit="px" kfActive={hasKfAtNow('glow')} onToggleKf={() => onToggleKeyframe(t.id, 'glow', t.glow)} onChange={(v) => setNum('glow', v)} />
-                <div className="grid-2">
-                  <div className="color-row">
-                    <input type="color" className="color-swatch" value={t.color} onChange={(e) => onUpdateLayer(t.id, { color: e.target.value })} />
-                    <span className="prop-label">Цвет</span>
+
+                  {/* Text Media Mask (Photo / Video inside letters) — front and center! */}
+                  {txt.material === 'media-mask' && (
+                    <div className="grid-2" style={{ marginBottom: 8 }}>
+                      <button className="btn btn-sm" onClick={() => textMaskImgInput.current?.click()}>
+                        <ImageIcon size={11} /> {t('Фото в буквы', 'Mask Image')}
+                      </button>
+                      <button className="btn btn-sm btn-accent-soft" onClick={() => textMaskVidInput.current?.click()}>
+                        <Film size={11} /> {t('Видео в буквы', 'Mask Video')}
+                      </button>
+                      <input
+                        ref={textMaskImgInput}
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          const r = new FileReader();
+                          r.onload = () => {
+                            if (typeof r.result === 'string') {
+                              onUpdateLayer(txt.id, { maskMediaType: 'image', maskMediaSrc: r.result });
+                            }
+                          };
+                          r.readAsDataURL(f);
+                          e.target.value = '';
+                        }}
+                      />
+                      <input
+                        ref={textMaskVidInput}
+                        type="file"
+                        accept="video/*"
+                        style={{ display: 'none' }}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (!f) return;
+                          onUpdateLayer(txt.id, { maskMediaType: 'video', maskMediaSrc: URL.createObjectURL(f) });
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {(txt.material === 'solid' || txt.material === 'media-mask') && (
+                    <div className="prop-row">
+                      <div className="seg-control">
+                        <button className={`seg-btn ${txt.layerOrder === 'below' ? 'active' : ''}`} onClick={() => onUpdateLayer(txt.id, { layerOrder: 'below' })}>{t('Под стеклом', 'Under Glass')}</button>
+                        <button className={`seg-btn ${txt.layerOrder === 'above' ? 'active' : ''}`} onClick={() => onUpdateLayer(txt.id, { layerOrder: 'above' })}>{t('Поверх стекла', 'Above Glass')}</button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="prop-row">
+                    <select className="select" value={txt.fontFamily} onChange={(e) => onUpdateLayer(txt.id, { fontFamily: e.target.value })}>
+                      {FONT_OPTIONS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}
+                    </select>
                   </div>
+                  <SliderProp label="Размер" value={txt.fontSize} min={12} max={420} unit="px" onChange={(v) => onUpdateLayer(txt.id, { fontSize: v })} />
+                  {txt.material !== 'media-mask' && (
+                    <div className="color-row" style={{ marginBottom: 8 }}>
+                      <input type="color" className="color-swatch" value={txt.color} onChange={(e) => onUpdateLayer(txt.id, { color: e.target.value })} />
+                      <span className="prop-label">{t('Цвет', 'Color')}</span>
+                    </div>
+                  )}
+                  {txt.material === 'liquid-glass' && (
+                    <SliderProp label="Преломление" value={txt.refraction} min={0} max={100} unit="%" kfActive={hasKfAtNow('refraction')} onToggleKf={() => onToggleKeyframe(txt.id, 'refraction', txt.refraction)} onChange={(v) => setNum('refraction', v)} />
+                  )}
+                  {(txt.material === 'liquid-glass' || txt.material === 'frosted') && (
+                    <SliderProp label="Блюр" value={txt.blur} min={0} max={50} unit="px" kfActive={hasKfAtNow('blur')} onToggleKf={() => onToggleKeyframe(txt.id, 'blur', txt.blur)} onChange={(v) => setNum('blur', v)} />
+                  )}
+                </div>
+
+                <CollapsibleSection title={t('Интервал, Блики & Glow', 'Spacing, Specular & Glow')} badge="Advanced" defaultOpen={false}>
+                  <SliderProp label="Интервал" value={txt.letterSpacing} min={-20} max={40} unit="px" onChange={(v) => onUpdateLayer(txt.id, { letterSpacing: v })} />
+                  {(txt.material === 'solid' || txt.material === 'media-mask') && (
+                    <SliderProp label="Блюр" value={txt.blur} min={0} max={50} unit="px" kfActive={hasKfAtNow('blur')} onToggleKf={() => onToggleKeyframe(txt.id, 'blur', txt.blur)} onChange={(v) => setNum('blur', v)} />
+                  )}
+                  {(txt.material === 'liquid-glass' || txt.material === 'frosted') && (
+                    <>
+                      {txt.material === 'liquid-glass' && (
+                        <SliderProp label="Дисперсия RGB" value={txt.chromatic} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(txt.id, { chromatic: v })} />
+                      )}
+                      <SliderProp label="Блик" value={txt.specular} min={0} max={100} unit="%" onChange={(v) => onUpdateLayer(txt.id, { specular: v })} />
+                      <SliderProp label="Тинт" value={txt.tintOpacity} min={0} max={0.85} step={0.02} onChange={(v) => onUpdateLayer(txt.id, { tintOpacity: v })} />
+                    </>
+                  )}
+                  <SliderProp label="Glow" value={txt.glow} min={0} max={60} unit="px" kfActive={hasKfAtNow('glow')} onToggleKf={() => onToggleKeyframe(txt.id, 'glow', txt.glow)} onChange={(v) => setNum('glow', v)} />
                   <div className="color-row">
-                    <input type="color" className="color-swatch" value={t.glowColor} onChange={(e) => onUpdateLayer(t.id, { glowColor: e.target.value })} />
+                    <input type="color" className="color-swatch" value={txt.glowColor} onChange={(e) => onUpdateLayer(txt.id, { glowColor: e.target.value })} />
                     <span className="prop-label">Glow</span>
                   </div>
-                </div>
-              </div>
+                </CollapsibleSection>
+              </>
             );
           })()}
 
@@ -844,14 +975,16 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
             const sv = ev as SvgLayer;
             return (
               <div className="panel-section">
-                <div className="section-title"><span>SVG Жидкое стекло</span></div>
+                <div className="section-title"><span>SVG {t('Жидкое стекло', 'Liquid Glass')}</span></div>
                 <div className="prop-row">
                   <div className="seg-control">
-                    {([['liquid-glass', 'Стекло'], ['frosted', 'Блюр'], ['solid', 'Обычный']] as Array<[TextMaterialKind, string]>).map(([m, label]) => (
+                    {([['liquid-glass', t('Стекло', 'Glass')], ['frosted', t('Блюр', 'Blur')], ['solid', t('Цвет', 'Solid')]] as Array<[TextMaterialKind, string]>).map(([m, label]) => (
                       <button key={m} className={`seg-btn ${sv.material === m ? 'active' : ''}`} onClick={() => onUpdateLayer(sv.id, { material: m })}>{label}</button>
                     ))}
                   </div>
                 </div>
+                <SliderProp label="Ширина" value={ev.width} min={20} max={1920} unit="px" kfActive={hasKfAtNow('width')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'width', ev.width)} onChange={(v) => setNum('width', v)} />
+                <SliderProp label="Высота" value={ev.height} min={20} max={1920} unit="px" kfActive={hasKfAtNow('height')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'height', ev.height)} onChange={(v) => setNum('height', v)} />
                 <SliderProp label="Блюр" value={sv.blur} min={0} max={50} unit="px" kfActive={hasKfAtNow('blur')} onToggleKf={() => onToggleKeyframe(sv.id, 'blur', sv.blur)} onChange={(v) => setNum('blur', v)} />
                 {sv.material === 'liquid-glass' && (
                   <>
@@ -868,13 +1001,15 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
           {/* IMAGE / VIDEO CONTROLS */}
           {(selectedLayer.type === 'image' || selectedLayer.type === 'video') && (
             <div className="panel-section">
-              <div className="section-title"><span>{selectedLayer.type === 'video' ? 'Видео' : 'Изображение'}</span></div>
+              <div className="section-title"><span>{selectedLayer.type === 'video' ? t('Видео', 'Video') : t('Изображение', 'Image')}</span></div>
               <div className="prop-row">
                 <div className="seg-control">
-                  <button className={`seg-btn ${selectedLayer.layerOrder === 'below' ? 'active' : ''}`} onClick={() => onUpdateLayer(selectedLayer.id, { layerOrder: 'below' })}>Под стеклом</button>
-                  <button className={`seg-btn ${selectedLayer.layerOrder === 'above' ? 'active' : ''}`} onClick={() => onUpdateLayer(selectedLayer.id, { layerOrder: 'above' })}>Поверх стекла</button>
+                  <button className={`seg-btn ${selectedLayer.layerOrder === 'below' ? 'active' : ''}`} onClick={() => onUpdateLayer(selectedLayer.id, { layerOrder: 'below' })}>{t('Под стеклом', 'Under Glass')}</button>
+                  <button className={`seg-btn ${selectedLayer.layerOrder === 'above' ? 'active' : ''}`} onClick={() => onUpdateLayer(selectedLayer.id, { layerOrder: 'above' })}>{t('Поверх стекла', 'Above Glass')}</button>
                 </div>
               </div>
+              <SliderProp label="Ширина" value={ev.width} min={20} max={1920} unit="px" kfActive={hasKfAtNow('width')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'width', ev.width)} onChange={(v) => setNum('width', v)} />
+              <SliderProp label="Высота" value={ev.height} min={20} max={1920} unit="px" kfActive={hasKfAtNow('height')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'height', ev.height)} onChange={(v) => setNum('height', v)} />
               <SliderProp label="Скругление" value={ev.type === 'image' || ev.type === 'video' ? ev.cornerRadius : 0} min={0} max={250} unit="px" onChange={(v) => setNum('cornerRadius', v)} />
               <SliderProp label="Блюр" value={ev.type === 'image' || ev.type === 'video' ? ev.blur : 0} min={0} max={40} unit="px" onChange={(v) => setNum('blur', v)} />
               {selectedLayer.type === 'video' && (() => {
@@ -889,15 +1024,59 @@ export const RightInspector: React.FC<RightInspectorProps> = React.memo(({
             </div>
           )}
 
-          {/* 3D TILT */}
-          <div className="panel-section">
-            <div className="section-title">
-              <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Box size={11} /> {t('3D Перспектива', '3D Perspective')}</span>
+          {/* Advanced: Position, Rotation, Opacity & Anchor (Collapsed by default!) */}
+          <CollapsibleSection title={t('Позиция, Поворот & Якорь', 'Position, Rotation & Anchor')} badge="Advanced" defaultOpen={false}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <span className="prop-label">{t('Якорная точка', 'Anchor Point')}</span>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 12px)',
+                  gap: 2,
+                  padding: 3,
+                  background: 'var(--bg-root)',
+                  borderRadius: 4,
+                  border: '1px solid var(--border)',
+                }}
+              >
+                {ANCHOR_POINTS.map(([ax, ay, title]) => {
+                  const active =
+                    Math.abs((selectedLayer.anchorX ?? 0.5) - ax) < 0.05 &&
+                    Math.abs((selectedLayer.anchorY ?? 0.5) - ay) < 0.05;
+                  return (
+                    <button
+                      key={title}
+                      title={title}
+                      onClick={() => onUpdateLayer(selectedLayer.id, { anchorX: ax, anchorY: ay })}
+                      style={{
+                        width: 12,
+                        height: 12,
+                        borderRadius: 2,
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: active ? 'var(--accent)' : 'var(--bg-hover)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
             </div>
+            <SliderProp label="Позиция X" value={ev.x} min={-0.3} max={1.3} step={0.005} kfActive={hasKfAtNow('x')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'x', ev.x)} onChange={(v) => setNum('x', v)} />
+            <SliderProp label="Позиция Y" value={ev.y} min={-0.3} max={1.3} step={0.005} kfActive={hasKfAtNow('y')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'y', ev.y)} onChange={(v) => setNum('y', v)} />
+            <SliderProp label="Поворот" value={ev.rotation} min={-360} max={360} unit="°" kfActive={hasKfAtNow('rotation')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'rotation', ev.rotation)} onChange={(v) => setNum('rotation', v)} />
+            <SliderProp label="Прозрачность" value={ev.opacity} min={0} max={1} step={0.01} kfActive={hasKfAtNow('opacity')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'opacity', ev.opacity)} onChange={(v) => setNum('opacity', v)} />
+          </CollapsibleSection>
+
+          {/* Advanced: 3D Perspective Tilt (Collapsed by default!) */}
+          <CollapsibleSection
+            title={<span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><Box size={11} /> {t('3D Перспектива', '3D Perspective')}</span>}
+            badge="Advanced"
+            defaultOpen={false}
+          >
             <SliderProp label="3D Наклон X" value={ev.tiltX ?? 0} min={-45} max={45} unit="°" kfActive={hasKfAtNow('tiltX')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'tiltX', ev.tiltX ?? 0)} onChange={(v) => setNum('tiltX', v)} />
             <SliderProp label="3D Наклон Y" value={ev.tiltY ?? 0} min={-45} max={45} unit="°" kfActive={hasKfAtNow('tiltY')} onToggleKf={() => onToggleKeyframe(selectedLayer.id, 'tiltY', ev.tiltY ?? 0)} onChange={(v) => setNum('tiltY', v)} />
             <SliderProp label="3D Hover к курсору" value={selectedLayer.hover3DTilt ?? 0} min={0} max={35} unit="°" onChange={(v) => onUpdateLayer(selectedLayer.id, { hover3DTilt: v })} />
-          </div>
+          </CollapsibleSection>
         </>
       )}
 

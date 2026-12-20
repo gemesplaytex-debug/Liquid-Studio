@@ -12,7 +12,7 @@ export type ShapeKind =
   | 'custom-poly'; // Editable freeform vector shape (Pen / Points)
 
 export type MaterialKind = 'liquid-glass' | 'frosted' | 'gradient' | 'solid' | 'media-mask';
-export type TextMaterialKind = 'solid' | 'liquid-glass' | 'frosted';
+export type TextMaterialKind = 'solid' | 'liquid-glass' | 'frosted' | 'media-mask';
 
 export type EasingKind =
   | 'linear'
@@ -217,6 +217,8 @@ export interface TextLayer extends BaseLayer {
   letterSpacing: number;
   color: string;
   material: TextMaterialKind;
+  maskMediaType?: 'image' | 'video';
+  maskMediaSrc?: string;
   blur: number;
   refraction: number;
   chromatic: number;

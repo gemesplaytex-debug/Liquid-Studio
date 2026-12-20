@@ -683,6 +683,8 @@ export class LiquidWebGLRenderer {
   private textMaskCtx: CanvasRenderingContext2D;
   private mediaMaskCanvas: HTMLCanvasElement;
   private mediaMaskCtx: CanvasRenderingContext2D;
+  private textMediaCanvas: HTMLCanvasElement;
+  private textMediaCtx: CanvasRenderingContext2D;
   private frameScratchCanvas: HTMLCanvasElement;
   private frameScratchCtx: CanvasRenderingContext2D;
   private gl: WebGL2RenderingContext;
@@ -718,16 +720,19 @@ export class LiquidWebGLRenderer {
     this.bgCanvas = document.createElement('canvas');
     this.textMaskCanvas = document.createElement('canvas');
     this.mediaMaskCanvas = document.createElement('canvas');
+    this.textMediaCanvas = document.createElement('canvas');
     this.frameScratchCanvas = document.createElement('canvas');
 
     const bgCtx = this.bgCanvas.getContext('2d');
     const textMaskCtx = this.textMaskCanvas.getContext('2d');
     const mediaMaskCtx = this.mediaMaskCanvas.getContext('2d');
+    const textMediaCtx = this.textMediaCanvas.getContext('2d');
     const frameScratchCtx = this.frameScratchCanvas.getContext('2d');
-    if (!bgCtx || !textMaskCtx || !mediaMaskCtx || !frameScratchCtx) throw new Error('2D context unavailable');
+    if (!bgCtx || !textMaskCtx || !mediaMaskCtx || !textMediaCtx || !frameScratchCtx) throw new Error('2D context unavailable');
     this.bgCtx = bgCtx;
     this.textMaskCtx = textMaskCtx;
     this.mediaMaskCtx = mediaMaskCtx;
+    this.textMediaCtx = textMediaCtx;
     this.frameScratchCtx = frameScratchCtx;
 
     const gl = this.glCanvas.getContext('webgl2', {
@@ -969,7 +974,13 @@ export class LiquidWebGLRenderer {
     for (const l of scene.layers) {
       if (l.type === 'video' && l.visible) {
         syncOne(l.src, l.trimStart + time * l.playbackRate, l.loop);
-      } else if (l.type === 'shape' && l.visible && l.material === 'media-mask' && l.maskMediaType === 'video' && l.maskMediaSrc) {
+      } else if (
+        (l.type === 'shape' || l.type === 'text') &&
+        l.visible &&
+        l.material === 'media-mask' &&
+        l.maskMediaType === 'video' &&
+        l.maskMediaSrc
+      ) {
         syncOne(l.maskMediaSrc, time, true);
       }
     }
@@ -1198,22 +1209,97 @@ export class LiquidWebGLRenderer {
     }
 
     if (layer.type === 'text') {
-      ctx.font = `${layer.fontWeight} ${layer.fontSize}px "${layer.fontFamily}", Inter, sans-serif`;
-      ctx.fillStyle = asWhiteMask ? '#ffffff' : layer.color;
-      ctx.textAlign = layer.align;
-      ctx.textBaseline = 'middle';
-      if (!asWhiteMask && layer.glow > 0.5) {
-        ctx.shadowColor = layer.glowColor;
-        ctx.shadowBlur = layer.glow;
-      }
+      const fontStr = `${layer.fontWeight} ${layer.fontSize}px "${layer.fontFamily}", Inter, sans-serif`;
       const lines = layer.text.split('\n');
       const lineH = layer.fontSize * 1.12;
       const startY = -((lines.length - 1) * lineH) * 0.5;
-      for (let i = 0; i < lines.length; i++) {
-        if (layer.letterSpacing !== 0 && 'letterSpacing' in ctx) {
-          (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${layer.letterSpacing}px`;
+
+      if (!asWhiteMask && layer.material === 'media-mask') {
+        // Text Clipping Mask: Photo or Video playing inside the letters!
+        ctx.font = fontStr;
+        let maxLineW = 0;
+        for (const ln of lines) {
+          const m = ctx.measureText(ln).width + Math.abs(layer.letterSpacing) * ln.length;
+          if (m > maxLineW) maxLineW = m;
         }
-        ctx.fillText(lines[i], 0, startY + i * lineH);
+        const pad = Math.max(24, Math.ceil(layer.fontSize * 0.25));
+        const tw = Math.min(4096, Math.max(128, Math.ceil(Math.max(layer.width, maxLineW) + pad * 2)));
+        const th = Math.min(4096, Math.max(128, Math.ceil(Math.max(layer.height, lines.length * lineH) + pad * 2)));
+
+        if (this.textMediaCanvas.width !== tw || this.textMediaCanvas.height !== th) {
+          this.textMediaCanvas.width = tw;
+          this.textMediaCanvas.height = th;
+        }
+        const mctx = this.textMediaCtx;
+        mctx.save();
+        mctx.globalCompositeOperation = 'source-over';
+        mctx.clearRect(0, 0, tw, th);
+        mctx.font = fontStr;
+        mctx.fillStyle = '#ffffff';
+        mctx.textAlign = layer.align;
+        mctx.textBaseline = 'middle';
+        const anchorX = layer.align === 'left' ? pad : layer.align === 'right' ? tw - pad : tw * 0.5;
+        for (let i = 0; i < lines.length; i++) {
+          if (layer.letterSpacing !== 0 && 'letterSpacing' in mctx) {
+            (mctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${layer.letterSpacing}px`;
+          }
+          mctx.fillText(lines[i], anchorX, th * 0.5 + startY + i * lineH);
+        }
+
+        mctx.globalCompositeOperation = 'source-in';
+        let drewMedia = false;
+        if (layer.maskMediaSrc) {
+          if (layer.maskMediaType === 'video') {
+            const vid = this.getVideo(layer.maskMediaSrc, time, true);
+            if (vid && vid.videoWidth > 0) {
+              const sc = Math.max(tw / vid.videoWidth, th / vid.videoHeight);
+              const dw = vid.videoWidth * sc;
+              const dh = vid.videoHeight * sc;
+              mctx.drawImage(vid, (tw - dw) * 0.5, (th - dh) * 0.5, dw, dh);
+              drewMedia = true;
+            }
+          } else {
+            const img = this.getImage(layer.maskMediaSrc);
+            if (img && img.naturalWidth > 0) {
+              const sc = Math.max(tw / img.naturalWidth, th / img.naturalHeight);
+              const dw = img.naturalWidth * sc;
+              const dh = img.naturalHeight * sc;
+              mctx.drawImage(img, (tw - dw) * 0.5, (th - dh) * 0.5, dw, dh);
+              drewMedia = true;
+            }
+          }
+        }
+        if (!drewMedia) {
+          const grad = mctx.createLinearGradient(0, 0, tw, th);
+          grad.addColorStop(0, '#38bdf8');
+          grad.addColorStop(0.5, '#818cf8');
+          grad.addColorStop(1, '#ec4899');
+          mctx.fillStyle = grad;
+          mctx.fillRect(0, 0, tw, th);
+        }
+        mctx.restore();
+
+        if (layer.glow > 0.5) {
+          ctx.shadowColor = layer.glowColor;
+          ctx.shadowBlur = layer.glow;
+        }
+        const offsetX = layer.align === 'left' ? -pad : layer.align === 'right' ? -(tw - pad) : -tw * 0.5;
+        ctx.drawImage(this.textMediaCanvas, offsetX, -th * 0.5, tw, th);
+      } else {
+        ctx.font = fontStr;
+        ctx.fillStyle = asWhiteMask ? '#ffffff' : layer.color;
+        ctx.textAlign = layer.align;
+        ctx.textBaseline = 'middle';
+        if (!asWhiteMask && layer.glow > 0.5) {
+          ctx.shadowColor = layer.glowColor;
+          ctx.shadowBlur = layer.glow;
+        }
+        for (let i = 0; i < lines.length; i++) {
+          if (layer.letterSpacing !== 0 && 'letterSpacing' in ctx) {
+            (ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${layer.letterSpacing}px`;
+          }
+          ctx.fillText(lines[i], 0, startY + i * lineH);
+        }
       }
     } else if (layer.type === 'svg') {
       const img = this.getImage(layer.svgDataUrl);
@@ -1292,7 +1378,7 @@ export class LiquidWebGLRenderer {
       (l): l is TextLayer | SvgLayer =>
         (l.type === 'text' || l.type === 'svg') &&
         l.visible &&
-        l.material !== 'solid' &&
+        (l.material === 'liquid-glass' || l.material === 'frosted') &&
         l.opacity > 0.001
     );
     const hasGlassText = glassTexts.length > 0;
@@ -1304,19 +1390,24 @@ export class LiquidWebGLRenderer {
       (l): l is TextLayer | SvgLayer | ImageLayer | VideoLayer =>
         l.visible &&
         l.opacity > 0.001 &&
-        (((l.type === 'text' || l.type === 'svg') && l.material === 'solid' && l.layerOrder === 'below') ||
+        (((l.type === 'text' || l.type === 'svg') &&
+          (l.material === 'solid' || l.material === 'media-mask') &&
+          l.layerOrder === 'below') ||
           ((l.type === 'image' || l.type === 'video') && l.layerOrder === 'below'))
     );
     const bg = scene.background;
     const bgIsDynamic =
       bg.kind === 'video' ||
       (bg.animated && bg.kind !== 'solid' && bg.kind !== 'image') ||
-      belowLayers.some((l) => l.type === 'video') ||
+      belowLayers.some(
+        (l) => l.type === 'video' || (l.type === 'text' && l.material === 'media-mask' && l.maskMediaType === 'video')
+      ) ||
       (bg.kind === 'image' && !!bg.imageSrc && !this.getImage(bg.imageSrc)) ||
       belowLayers.some(
         (l) =>
           (l.type === 'image' && !this.getImage(l.src)) ||
-          (l.type === 'svg' && !this.getImage(l.svgDataUrl))
+          (l.type === 'svg' && !this.getImage(l.svgDataUrl)) ||
+          (l.type === 'text' && l.material === 'media-mask' && !!l.maskMediaSrc && !this.getImage(l.maskMediaSrc))
       );
 
     let bgCacheKey = '';
@@ -1583,7 +1674,7 @@ export class LiquidWebGLRenderer {
     outCtx.save();
     outCtx.scale(renderScale, renderScale);
     for (const layer of evaluatedLayers) {
-      if ((layer.type === 'text' || layer.type === 'svg') && layer.material === 'solid' && layer.layerOrder === 'above') {
+      if ((layer.type === 'text' || layer.type === 'svg') && (layer.material === 'solid' || layer.material === 'media-mask') && layer.layerOrder === 'above') {
         this.draw2DLayer(outCtx, layer, scene.width, scene.height, time);
       } else if ((layer.type === 'image' || layer.type === 'video') && layer.layerOrder === 'above') {
         this.draw2DLayer(outCtx, layer, scene.width, scene.height, time);
@@ -1639,7 +1730,7 @@ export class LiquidWebGLRenderer {
     for (const l of scene.layers) {
       if (l.type === 'image' || l.type === 'video') activeUrls.add(l.src);
       else if (l.type === 'svg') activeUrls.add(l.svgDataUrl);
-      else if (l.type === 'shape' && l.maskMediaSrc) activeUrls.add(l.maskMediaSrc);
+      else if ((l.type === 'shape' || l.type === 'text') && l.maskMediaSrc) activeUrls.add(l.maskMediaSrc);
     }
 
     for (const [url, vid] of this.videoCache.entries()) {
