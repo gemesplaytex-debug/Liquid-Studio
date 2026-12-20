@@ -11,6 +11,43 @@ export function exportCanvasPNG(canvas: HTMLCanvasElement, filename = 'liquid-st
   a.click();
 }
 
+/**
+ * Selects appropriate H.264 (AVC) profile + level strings based on macroblock count
+ * and macroblock rate (ITU-T H.264 Table A-1). Ensures 1080p120 uses Level 5.1/5.2
+ * and 4K60/4K120 uses Level 5.2/6.0 instead of failing at Level 4.0/5.0.
+ */
+export function getH264CodecCandidates(width: number, height: number, fps: number): string[] {
+  const mbFrame = Math.ceil(width / 16) * Math.ceil(height / 16);
+  const mbSec = mbFrame * Math.max(1, fps);
+
+  // Ordered levels with [hex, maxMbFrame, maxMbSec]
+  const levels: Array<[string, number, number]> = [
+    ['28', 8192, 245760],      // Level 4.0 (1080p30)
+    ['2a', 8704, 522240],      // Level 4.2 (1080p60)
+    ['32', 22080, 589824],     // Level 5.0 (1080p72)
+    ['33', 36864, 983040],     // Level 5.1 (1080p120 / 4K30)
+    ['34', 36864, 2073600],    // Level 5.2 (4K60 / 1080p240)
+    ['3c', 139264, 4177920],   // Level 6.0 (4K120 / 8K30)
+  ];
+
+  let startIdx = levels.findIndex(([, maxF, maxS]) => mbFrame <= maxF && mbSec <= maxS);
+  if (startIdx < 0) startIdx = levels.length - 1;
+
+  const chosenLevels = levels.slice(startIdx).map(([hex]) => hex);
+  // Try High (6400), Main (4d00), Baseline (4200) at the required level and higher
+  const candidates: string[] = [];
+  for (const lvl of chosenLevels) {
+    candidates.push(`avc1.6400${lvl}`);
+  }
+  for (const lvl of chosenLevels) {
+    candidates.push(`avc1.4d00${lvl}`);
+  }
+  for (const lvl of chosenLevels) {
+    candidates.push(`avc1.4200${lvl}`);
+  }
+  return candidates;
+}
+
 export async function exportSceneMP4(
   canvas: HTMLCanvasElement,
   width: number,
@@ -20,17 +57,19 @@ export async function exportSceneMP4(
   renderFrame: (time: number) => Promise<void> | void,
   onProgress: (pct: number) => void,
   filename = 'liquid-studio.mp4',
-  audioBuffer?: AudioBuffer | null
+  audioBuffer?: AudioBuffer | null,
+  onNotice?: (msg: string) => void
 ): Promise<void> {
-  const encW = width % 2 === 0 ? width : width - 1;
-  const encH = height % 2 === 0 ? height : height - 1;
+  const encW = Math.max(2, width % 2 === 0 ? width : width - 1);
+  const encH = Math.max(2, height % 2 === 0 ? height : height - 1);
   canvas.width = encW;
   canvas.height = encH;
 
   const supportsWebCodecs = typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
 
   if (supportsWebCodecs) {
-    const codecCandidates = ['avc1.640032', 'avc1.640028', 'avc1.4d002a', 'avc1.42001f'];
+    const codecCandidates = getH264CodecCandidates(encW, encH, fps);
+    const targetBitrate = Math.min(36_000_000, Math.max(8_000_000, Math.round(encW * encH * fps * 0.14)));
     let chosenCodec: string | null = null;
     for (const codec of codecCandidates) {
       try {
@@ -38,7 +77,7 @@ export async function exportSceneMP4(
           codec,
           width: encW,
           height: encH,
-          bitrate: 16_000_000,
+          bitrate: targetBitrate,
           framerate: fps,
         });
         if (res.supported) {
@@ -51,6 +90,8 @@ export async function exportSceneMP4(
     }
 
     if (chosenCodec) {
+      console.info(`[Liquid Studio] MP4 Export: ${encW}x${encH}@${fps}fps, codec=${chosenCodec}, bitrate=${Math.round(targetBitrate / 1e6)}Mbps`);
+
       // Check if AAC WebCodecs audio muxing is supported when audioBuffer is provided
       let useAudio = false;
       let audioSampleRate = 48000;
@@ -66,6 +107,9 @@ export async function exportSceneMP4(
             bitrate: 192_000,
           });
           useAudio = !!aSup.supported;
+          if (!useAudio) {
+            onNotice?.('AAC AudioEncoder не поддерживается в этом браузере — MP4 экспортирован без звука.');
+          }
         } catch {
           useAudio = false;
         }
@@ -103,44 +147,59 @@ export async function exportSceneMP4(
         codec: chosenCodec,
         width: encW,
         height: encH,
-        bitrate: Math.min(24_000_000, Math.max(8_000_000, encW * encH * fps * 0.14)),
+        bitrate: targetBitrate,
         framerate: fps,
       });
 
       const totalFrames = Math.max(1, Math.round(duration * fps));
-      const frameDurationUs = Math.round(1_000_000 / fps);
+      const keyframeInterval = Math.max(1, Math.round(fps * 2));
 
-      for (let f = 0; f < totalFrames; f++) {
-        if (encoderError) throw encoderError;
-        const t = f / fps;
-        await renderFrame(t);
+      try {
+        for (let f = 0; f < totalFrames; f++) {
+          if (encoderError) throw encoderError;
+          const t = f / fps;
+          await renderFrame(t);
 
-        const vf = new VideoFrame(canvas, {
-          timestamp: f * frameDurationUs,
-          duration: frameDurationUs,
-        });
-        const keyFrame = f % Math.max(1, Math.round(fps * 2)) === 0;
-        encoder.encode(vf, { keyFrame });
-        vf.close();
+          // Exact zero-drift microsecond timestamps (avoids rounding drift at 24/60/120fps on long videos)
+          const timestampUs = Math.round((f * 1_000_000) / fps);
+          const nextTimestampUs = Math.round(((f + 1) * 1_000_000) / fps);
+          const durationUs = Math.max(1, nextTimestampUs - timestampUs);
 
-        while (encoder.encodeQueueSize > 8) {
-          await new Promise((r) => setTimeout(r, 8));
+          const vf = new VideoFrame(canvas, {
+            timestamp: timestampUs,
+            duration: durationUs,
+          });
+          try {
+            encoder.encode(vf, { keyFrame: f % keyframeInterval === 0 });
+          } finally {
+            vf.close();
+          }
+
+          // Strict queue backpressure to keep memory bounded on 120fps / long renders
+          while (encoder.encodeQueueSize > 4) {
+            if (encoderError) throw encoderError;
+            await new Promise((r) => setTimeout(r, 4));
+          }
+
+          if (f % 4 === 0 || f === totalFrames - 1) {
+            onProgress(Math.round(((f + 1) / totalFrames) * (useAudio ? 90 : 100)));
+            await new Promise((r) => setTimeout(r, 0));
+          }
         }
 
-        if (f % 3 === 0 || f === totalFrames - 1) {
-          onProgress(Math.round(((f + 1) / totalFrames) * (useAudio ? 92 : 100)));
-          await new Promise((r) => setTimeout(r, 0));
-        }
+        await encoder.flush();
+      } finally {
+        if (encoder.state !== 'closed') encoder.close();
       }
 
-      await encoder.flush();
-      encoder.close();
-
-      // Encode and mux AAC Audio track directly into the MP4!
+      // Encode and mux AAC Audio track aligned to exact encoded video duration!
       if (useAudio && audioBuffer) {
+        let audioError: Error | null = null;
         const audioEncoder = new AudioEncoder({
           output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
-          error: (err) => console.error('AudioEncoder error:', err),
+          error: (err) => {
+            audioError = err instanceof Error ? err : new Error(String(err));
+          },
         });
         audioEncoder.configure({
           codec: 'mp4a.40.2',
@@ -149,37 +208,57 @@ export async function exportSceneMP4(
           bitrate: 192_000,
         });
 
-        const totalSamples = Math.round(duration * audioSampleRate);
+        const exactVideoSec = totalFrames / fps;
+        const totalSamples = Math.round(exactVideoSec * audioSampleRate);
         const chunkFrames = 4096;
         const chData: Float32Array[] = [];
         for (let c = 0; c < audioChannels; c++) {
           chData.push(audioBuffer.getChannelData(Math.min(c, audioBuffer.numberOfChannels - 1)));
         }
-        const srcLen = audioBuffer.length;
+        const srcLen = Math.max(1, audioBuffer.length);
+        const reusablePlanar = new Float32Array(chunkFrames * audioChannels);
 
-        for (let offset = 0; offset < totalSamples; offset += chunkFrames) {
-          const frames = Math.min(chunkFrames, totalSamples - offset);
-          const planar = new Float32Array(frames * audioChannels);
-          for (let c = 0; c < audioChannels; c++) {
-            const src = chData[c];
-            const dstBase = c * frames;
-            for (let i = 0; i < frames; i++) {
-              planar[dstBase + i] = src[(offset + i) % srcLen];
+        try {
+          let chunkIdx = 0;
+          for (let offset = 0; offset < totalSamples; offset += chunkFrames) {
+            if (audioError) throw audioError;
+            const frames = Math.min(chunkFrames, totalSamples - offset);
+            const buf = frames === chunkFrames ? reusablePlanar : new Float32Array(frames * audioChannels);
+            for (let c = 0; c < audioChannels; c++) {
+              const src = chData[c];
+              const dstBase = c * frames;
+              for (let i = 0; i < frames; i++) {
+                buf[dstBase + i] = src[(offset + i) % srcLen];
+              }
+            }
+            const ad = new AudioData({
+              format: 'f32-planar',
+              sampleRate: audioSampleRate,
+              numberOfFrames: frames,
+              numberOfChannels: audioChannels,
+              timestamp: Math.round((offset * 1_000_000) / audioSampleRate),
+              data: buf,
+            });
+            try {
+              audioEncoder.encode(ad);
+            } finally {
+              ad.close();
+            }
+
+            while (audioEncoder.encodeQueueSize > 8) {
+              if (audioError) throw audioError;
+              await new Promise((r) => setTimeout(r, 4));
+            }
+            chunkIdx++;
+            if (chunkIdx % 16 === 0) {
+              onProgress(90 + Math.round(((offset + frames) / Math.max(1, totalSamples)) * 9));
+              await new Promise((r) => setTimeout(r, 0));
             }
           }
-          const ad = new AudioData({
-            format: 'f32-planar',
-            sampleRate: audioSampleRate,
-            numberOfFrames: frames,
-            numberOfChannels: audioChannels,
-            timestamp: Math.round((offset / audioSampleRate) * 1_000_000),
-            data: planar,
-          });
-          audioEncoder.encode(ad);
-          ad.close();
+          await audioEncoder.flush();
+        } finally {
+          if (audioEncoder.state !== 'closed') audioEncoder.close();
         }
-        await audioEncoder.flush();
-        audioEncoder.close();
         onProgress(100);
       }
 
@@ -196,18 +275,31 @@ export async function exportSceneMP4(
     }
   }
 
+  // WebCodecs unavailable or unsupported H.264 config -> clear notice & safe fallback
+  if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
+    throw new Error(
+      'WebCodecs (VideoEncoder) и MediaRecorder недоступны в этом браузере. Для экспорта MP4 откройте Liquid Studio в Chrome/Edge (HTTPS или localhost) либо используйте Desktop .exe.'
+    );
+  }
+
+  const fallbackReason = supportsWebCodecs
+    ? `Кодек H.264 для ${encW}×${encH}@${fps}fps не поддерживается WebCodecs — использован резервный экспорт MediaRecorder (без аудио).`
+    : 'WebCodecs недоступен в этом браузере — использован резервный экспорт MediaRecorder (без аудио). Для H.264+AAC используйте Chrome/Edge или Desktop .exe.';
+  console.warn('[Liquid Studio]', fallbackReason);
+  onNotice?.(fallbackReason);
+
   const mimeCandidates = [
     'video/mp4;codecs=avc1',
     'video/mp4',
     'video/webm;codecs=vp9',
     'video/webm',
   ];
-  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? 'video/webm';
+  const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
   const stream = canvas.captureStream(fps);
-  const recorder = new MediaRecorder(stream, {
-    mimeType,
-    videoBitsPerSecond: 16_000_000,
-  });
+  const recorder = new MediaRecorder(
+    stream,
+    mimeType ? { mimeType, videoBitsPerSecond: 16_000_000 } : { videoBitsPerSecond: 16_000_000 }
+  );
 
   const chunks: BlobPart[] = [];
   recorder.ondataavailable = (e) => {

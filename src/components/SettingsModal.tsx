@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { Lang, useLang } from '../i18n';
+import { WebGLGpuInfo } from '../engine/webglRenderer';
 
 export type ViewportBgStyle = 'dots' | 'solid' | 'grid';
 
@@ -31,6 +32,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 
 interface SettingsModalProps {
   settings: AppSettings;
+  gpuInfo?: WebGLGpuInfo | null;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onResetProject: () => void;
   onClose: () => void;
@@ -38,6 +40,7 @@ interface SettingsModalProps {
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   settings,
+  gpuInfo,
   onUpdateSettings,
   onResetProject,
   onClose,
@@ -232,13 +235,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   fontFamily: 'var(--font-mono)',
                   color: 'var(--text-secondary)',
                   display: 'flex',
-                  justifyContent: 'space-between',
+                  flexDirection: 'column',
+                  gap: 4,
                 }}
               >
-                <span>WebGL2: Active</span>
-                <span style={{ color: hasWebCodecs ? '#22c55e' : '#f59e0b' }}>
-                  WebCodecs MP4 (H.264+AAC): {hasWebCodecs ? 'Ready' : 'Fallback'}
-                </span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>WebGL2 GPU:</span>
+                  <span
+                    style={{
+                      color: gpuInfo?.isSoftware ? '#f59e0b' : '#22c55e',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      maxWidth: 340,
+                    }}
+                    title={gpuInfo?.renderer}
+                  >
+                    {gpuInfo ? `${gpuInfo.renderer}${gpuInfo.isSoftware ? ' (Software!)' : ''}` : 'Active'}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <span>WebCodecs MP4 (H.264+AAC):</span>
+                  <span style={{ color: hasWebCodecs ? '#22c55e' : '#f59e0b' }}>
+                    {hasWebCodecs ? 'Ready' : 'Unavailable (Fallback)'}
+                  </span>
+                </div>
               </div>
             </>
           )}

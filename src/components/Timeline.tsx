@@ -40,6 +40,7 @@ interface TimelineProps {
   ) => void;
   onDeleteKeyframe: (layerId: string, prop: AnimatableProp, kfId: string) => void;
   onAddQuickKeyframe: (layerId: string) => void;
+  onStartEdit?: () => void;
 }
 
 const PROP_NAMES: Record<AnimatableProp, string> = {
@@ -79,6 +80,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   onUpdateKeyframe,
   onDeleteKeyframe,
   onAddQuickKeyframe,
+  onStartEdit,
 }) => {
   const tracksRef = useRef<HTMLDivElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
@@ -116,6 +118,7 @@ export const Timeline: React.FC<TimelineProps> = ({
   ) => {
     e.stopPropagation();
     onSelectLayer(layer.id);
+    onStartEdit?.();
     const curOut = layer.outTime ?? duration;
 
     const move = (ev: MouseEvent) => {
@@ -145,6 +148,7 @@ export const Timeline: React.FC<TimelineProps> = ({
     e.stopPropagation();
     setSelectedKf({ layerId, prop, kfId: kf.id });
     onSelectLayer(layerId);
+    onStartEdit?.();
     onSeek(kf.time);
 
     const move = (ev: MouseEvent) => {

@@ -655,7 +655,14 @@ interface FboTarget {
   h: number;
 }
 
+export interface WebGLGpuInfo {
+  renderer: string;
+  vendor: string;
+  isSoftware: boolean;
+}
+
 export class LiquidWebGLRenderer {
+  public readonly gpuInfo: WebGLGpuInfo;
   private glCanvas: HTMLCanvasElement;
   private bgCanvas: HTMLCanvasElement;
   private bgCtx: CanvasRenderingContext2D;
@@ -714,6 +721,22 @@ export class LiquidWebGLRenderer {
     });
     if (!gl) throw new Error('WebGL2 unavailable in this browser');
     this.gl = gl;
+
+    // Detect & log WebGL renderer (including SwiftShader / software fallback detection)
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const rendererStr = String(
+      (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || 'Unknown WebGL2'
+    );
+    const vendorStr = String(
+      (dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)) || 'Unknown'
+    );
+    const isSoftware = /swiftshader|llvmpipe|softpipe|microsoft basic render|software|mesa offscreen/i.test(rendererStr);
+    this.gpuInfo = { renderer: rendererStr, vendor: vendorStr, isSoftware };
+    if (isSoftware) {
+      console.warn(`[Liquid Studio] Software WebGL2 renderer detected: "${rendererStr}" (${vendorStr})`);
+    } else {
+      console.info(`[Liquid Studio] WebGL2 Renderer: "${rendererStr}" (${vendorStr})`);
+    }
 
     this.mainProg = this.createProgram(VERTEX_SHADER, FRAGMENT_SHADER);
     this.blurProg = this.createProgram(VERTEX_SHADER, BLUR_FRAG_SHADER);
@@ -1537,7 +1560,96 @@ export class LiquidWebGLRenderer {
     }
   }
 
+  /**
+   * Releases cached images, videos, and blob: URLs no longer referenced by any layer or background.
+   */
+  public pruneUnusedResources(scene: SceneState) {
+    const activeUrls = new Set<string>();
+    if (scene.background.imageSrc) activeUrls.add(scene.background.imageSrc);
+    if (scene.background.videoSrc) activeUrls.add(scene.background.videoSrc);
+    for (const l of scene.layers) {
+      if (l.type === 'image' || l.type === 'video') activeUrls.add(l.src);
+      else if (l.type === 'svg') activeUrls.add(l.svgDataUrl);
+      else if (l.type === 'shape' && l.maskMediaSrc) activeUrls.add(l.maskMediaSrc);
+    }
+
+    for (const [url, vid] of this.videoCache.entries()) {
+      if (!activeUrls.has(url)) {
+        try {
+          vid.pause();
+          vid.removeAttribute('src');
+          vid.load();
+        } catch {
+          // ignore
+        }
+        if (url.startsWith('blob:')) {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            // ignore
+          }
+        }
+        this.videoCache.delete(url);
+      }
+    }
+
+    for (const [url, img] of this.imageCache.entries()) {
+      if (!activeUrls.has(url)) {
+        img.src = '';
+        this.imageCache.delete(url);
+      }
+    }
+  }
+
+  /**
+   * Releases temporary GPU textures/FBOs and stale media caches when switching or resetting scenes.
+   */
+  public resetSceneResources(scene: SceneState) {
+    this.pruneUnusedResources(scene);
+    const gl = this.gl;
+    const emptyPx = new Uint8Array([0, 0, 0, 0]);
+    gl.bindTexture(gl.TEXTURE_2D, this.glassTextTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, emptyPx);
+    gl.bindTexture(gl.TEXTURE_2D, this.mediaMaskTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, emptyPx);
+    // Force FBO reallocation on next frame if scene resolution changed
+    if (this.fboBaseW !== scene.width || this.fboBaseH !== scene.height) {
+      this.deleteFbo(this.fboHalfA);
+      this.deleteFbo(this.fboHalfB);
+      this.deleteFbo(this.fboQuarterA);
+      this.deleteFbo(this.fboQuarterB);
+      this.deleteFbo(this.fboEighthA);
+      this.deleteFbo(this.fboEighthB);
+      this.deleteFbo(this.fboTextA);
+      this.deleteFbo(this.fboTextB);
+      this.fboBaseW = 0;
+      this.fboBaseH = 0;
+    }
+  }
+
   public dispose() {
+    for (const [url, vid] of this.videoCache.entries()) {
+      try {
+        vid.pause();
+        vid.removeAttribute('src');
+        vid.load();
+      } catch {
+        // ignore
+      }
+      if (url.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore
+        }
+      }
+    }
+    this.videoCache.clear();
+    for (const img of this.imageCache.values()) {
+      img.src = '';
+    }
+    this.imageCache.clear();
+
     this.deleteFbo(this.fboHalfA);
     this.deleteFbo(this.fboHalfB);
     this.deleteFbo(this.fboQuarterA);
@@ -1546,10 +1658,13 @@ export class LiquidWebGLRenderer {
     this.deleteFbo(this.fboEighthB);
     this.deleteFbo(this.fboTextA);
     this.deleteFbo(this.fboTextB);
+    this.fboBaseW = 0;
+    this.fboBaseH = 0;
     this.gl.deleteTexture(this.bgTex);
     this.gl.deleteTexture(this.glassTextTex);
     this.gl.deleteTexture(this.mediaMaskTex);
     this.gl.deleteProgram(this.mainProg);
     this.gl.deleteProgram(this.blurProg);
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
 }

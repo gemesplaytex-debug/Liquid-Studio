@@ -7,7 +7,6 @@ import {
   DragAxis,
   Keyframe,
   Layer,
-  PageLayerSnapshot,
   ScenePage,
   SceneState,
   ShapeKind,
@@ -16,7 +15,9 @@ import {
 import {
   InteractiveRuntimeOverride,
   LiquidWebGLRenderer,
+  WebGLGpuInfo,
 } from './engine/webglRenderer';
+import { capturePageSnapshots, validateAndNormalizeScene } from './engine/sceneValidation';
 import { AudioTrackData, LiquidAudioEngine } from './engine/audioEngine';
 import {
   createDefaultShape,
@@ -113,62 +114,24 @@ interface PreviewLayerPhysics {
   dragDy: number;
 }
 
-function capturePageSnapshots(layers: Layer[]): Record<string, PageLayerSnapshot> {
-  const snaps: Record<string, PageLayerSnapshot> = {};
-  for (const l of layers) {
-    snaps[l.id] = {
-      x: l.x,
-      y: l.y,
-      width: l.width,
-      height: l.height,
-      rotation: l.rotation,
-      tiltX: l.tiltX ?? 0,
-      tiltY: l.tiltY ?? 0,
-      opacity: l.opacity,
-      visible: l.visible,
-      ...(l.type === 'shape' || l.type === 'image' || l.type === 'video'
-        ? { cornerRadius: l.cornerRadius }
-        : {}),
-    };
-  }
-  return snaps;
-}
-
 function normalizeScene(parsed: SceneState): SceneState {
-  const rawPages = Array.isArray(parsed.pages) && parsed.pages.length > 0
-    ? parsed.pages
-    : [{ id: 'page_1', name: 'Экран 1', snapshots: capturePageSnapshots(parsed.layers) }];
-  const activePageId =
-    parsed.activePageId && rawPages.some((p) => p.id === parsed.activePageId)
-      ? parsed.activePageId
-      : rawPages[0].id;
-  return {
-    ...parsed,
-    groups: Array.isArray(parsed.groups) ? parsed.groups : [],
-    camera: { ...DEFAULT_CAMERA, ...(parsed.camera ?? {}) },
-    post: {
-      grain: parsed.post?.grain ?? 12,
-      vignette: parsed.post?.vignette ?? 30,
-      chromatic: parsed.post?.chromatic ?? 10,
-      motionBlur: parsed.post?.motionBlur ?? 0,
-    },
-    pages: rawPages,
-    activePageId,
-    siteConfig: { ...DEFAULT_SITE_CONFIG, ...(parsed.siteConfig ?? {}) },
-  };
+  const res = validateAndNormalizeScene(parsed);
+  if (res.ok) return res.scene;
+  const fallback = validateAndNormalizeScene(SCENE_PRESETS[0].create());
+  return fallback.ok ? fallback.scene : SCENE_PRESETS[0].create();
 }
 
 function loadInitialScene(): SceneState {
   try {
     const raw = localStorage.getItem(AUTOSAVE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as SceneState;
-      if (parsed && Array.isArray(parsed.layers) && typeof parsed.width === 'number') {
-        return normalizeScene(parsed);
-      }
+      const parsed = JSON.parse(raw);
+      const res = validateAndNormalizeScene(parsed);
+      if (res.ok) return res.scene;
+      console.warn('[Liquid Studio] Invalid autosave discarded:', res.error);
     }
-  } catch {
-    // ignore corrupt storage
+  } catch (err) {
+    console.warn('[Liquid Studio] Corrupt autosave discarded:', err);
   }
   return normalizeScene(SCENE_PRESETS[0].create());
 }
@@ -195,6 +158,18 @@ export const App: React.FC = () => {
   const [savedLabel, setSavedLabel] = useState('');
   const [audioTrack, setAudioTrack] = useState<AudioTrackData | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [gpuInfo, setGpuInfo] = useState<WebGLGpuInfo | null>(null);
+  const [dismissedSwWarn, setDismissedSwWarn] = useState(false);
+  const [notice, setNotice] = useState<{ kind: 'error' | 'warn' | 'info'; text: string } | null>(null);
+
+  const lastGestureHistoryRef = useRef<number>(0);
+  const noticeTimerRef = useRef<number | null>(null);
+
+  const showNotice = useCallback((kind: 'error' | 'warn' | 'info', text: string, durationMs = 7000) => {
+    setNotice({ kind, text });
+    if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = window.setTimeout(() => setNotice(null), durationMs);
+  }, []);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rendererRef = useRef<LiquidWebGLRenderer | null>(null);
@@ -232,11 +207,14 @@ export const App: React.FC = () => {
   // Initialize WebGL2 renderer
   useEffect(() => {
     try {
-      rendererRef.current = new LiquidWebGLRenderer();
+      const renderer = new LiquidWebGLRenderer();
+      rendererRef.current = renderer;
+      setGpuInfo(renderer.gpuInfo);
     } catch (err) {
       setWebglError(err instanceof Error ? err.message : 'WebGL2 init failed');
     }
     return () => {
+      if (noticeTimerRef.current !== null) window.clearTimeout(noticeTimerRef.current);
       audioRef.current.stop();
       rendererRef.current?.dispose();
       rendererRef.current = null;
@@ -280,6 +258,7 @@ export const App: React.FC = () => {
       // ignore
     }
     const fresh = normalizeScene(SCENE_PRESETS[0].create());
+    rendererRef.current?.resetSceneResources(fresh);
     previewPhysRef.current = {};
     rangeEndRef.current = null;
     setPast([]);
@@ -691,11 +670,19 @@ export const App: React.FC = () => {
     }
   };
 
+  const pushHistorySnapshot = useCallback(() => {
+    const snap = structuredClone(sceneRef.current);
+    setPast((p) => [...p.slice(-39), snap]);
+    setFuture([]);
+    lastGestureHistoryRef.current = Date.now();
+  }, []);
+
   const commitScene = useCallback((updater: (prev: SceneState) => SceneState, saveHistory = true) => {
     setScene((prev) => {
       const next = updater(prev);
+      if (next === prev) return prev;
       if (saveHistory) {
-        setPast((p) => [...p.slice(-39), prev]);
+        setPast((p) => [...p.slice(-39), structuredClone(prev)]);
         setFuture([]);
       }
       return next;
@@ -705,9 +692,13 @@ export const App: React.FC = () => {
   const handleUndo = useCallback(() => {
     setPast((p) => {
       if (p.length === 0) return p;
-      const previous = p[p.length - 1];
-      setFuture((f) => [sceneRef.current, ...f.slice(0, 39)]);
+      const previous = structuredClone(p[p.length - 1]);
+      setFuture((f) => [structuredClone(sceneRef.current), ...f.slice(0, 39)]);
+      previewPhysRef.current = {};
+      rendererRef.current?.pruneUnusedResources(previous);
       setScene(previous);
+      setPreviewPageId(previous.activePageId);
+      setSelectedId((cur) => (cur && previous.layers.some((l) => l.id === cur) ? cur : previous.layers[0]?.id ?? null));
       return p.slice(0, -1);
     });
   }, []);
@@ -715,9 +706,13 @@ export const App: React.FC = () => {
   const handleRedo = useCallback(() => {
     setFuture((f) => {
       if (f.length === 0) return f;
-      const next = f[0];
-      setPast((p) => [...p.slice(-39), sceneRef.current]);
+      const next = structuredClone(f[0]);
+      setPast((p) => [...p.slice(-39), structuredClone(sceneRef.current)]);
+      previewPhysRef.current = {};
+      rendererRef.current?.pruneUnusedResources(next);
       setScene(next);
+      setPreviewPageId(next.activePageId);
+      setSelectedId((cur) => (cur && next.layers.some((l) => l.id === cur) ? cur : next.layers[0]?.id ?? null));
       return f.slice(1);
     });
   }, []);
@@ -726,6 +721,20 @@ export const App: React.FC = () => {
     (id: string, patch: Partial<Layer>, saveHistory = false) => {
       const t = +timeRef.current.toFixed(2);
       const isAutoKey = autoKeyRef.current;
+
+      // Record 1 undo entry for discrete property edits (e.g. parentId, material, interaction)
+      // or at the start of a new continuous slider gesture (>450ms since last gesture start).
+      let shouldRecord = saveHistory;
+      if (!shouldRecord) {
+        const nowMs = Date.now();
+        const isDiscrete = Object.entries(patch).some(
+          ([k, v]) => typeof v !== 'number' && k !== 'customPoints'
+        );
+        if (isDiscrete || nowMs - lastGestureHistoryRef.current > 450) {
+          shouldRecord = true;
+          lastGestureHistoryRef.current = nowMs;
+        }
+      }
 
       commitScene((prev) => {
         const targetOrig = prev.layers.find((l) => l.id === id);
@@ -844,7 +853,7 @@ export const App: React.FC = () => {
         });
 
         return { ...prev, layers: propagated };
-      }, saveHistory);
+      }, shouldRecord);
     },
     [commitScene]
   );
@@ -999,23 +1008,42 @@ export const App: React.FC = () => {
   const handleLoadProjectFile = useCallback(
     (jsonText: string) => {
       try {
-        const parsed = JSON.parse(jsonText) as SceneState;
-        if (!parsed || !Array.isArray(parsed.layers)) {
-          alert('Некорректный файл проекта .liquid.json');
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(jsonText);
+        } catch (syntaxErr) {
+          showNotice(
+            'error',
+            `Битый JSON в файле проекта: ${syntaxErr instanceof Error ? syntaxErr.message : String(syntaxErr)}`
+          );
           return;
         }
-        const normalized = normalizeScene(parsed);
+        const validated = validateAndNormalizeScene(parsed);
+        if (!validated.ok) {
+          showNotice('error', validated.error);
+          return;
+        }
+        const normalized = validated.scene;
         previewPhysRef.current = {};
+        rendererRef.current?.resetSceneResources(normalized);
         commitScene(() => normalized);
         setPreviewPageId(normalized.activePageId);
         setSelectedId(normalized.layers[0]?.id ?? null);
         timeRef.current = 0;
         setCurrentTime(0);
+        if (validated.warnings.length > 0) {
+          showNotice(
+            'warn',
+            `Проект загружен с автоисправлениями (${validated.warnings.length}): ${validated.warnings[0]}`
+          );
+        } else {
+          showNotice('info', `Проект «${normalized.name}» загружен (${normalized.layers.length} слоёв).`, 3500);
+        }
       } catch (err) {
-        alert(`Ошибка чтения проекта: ${err instanceof Error ? err.message : String(err)}`);
+        showNotice('error', `Ошибка чтения проекта: ${err instanceof Error ? err.message : String(err)}`);
       }
     },
-    [commitScene]
+    [commitScene, showNotice]
   );
 
   // Audio upload
@@ -1122,12 +1150,16 @@ export const App: React.FC = () => {
 
   const handleDelete = useCallback(
     (id: string) => {
-      commitScene((prev) => ({
-        ...prev,
-        layers: prev.layers
-          .filter((l) => l.id !== id)
-          .map((l) => (l.parentId === id ? { ...l, parentId: null } : l)),
-      }));
+      commitScene((prev) => {
+        const next: SceneState = {
+          ...prev,
+          layers: prev.layers
+            .filter((l) => l.id !== id)
+            .map((l) => (l.parentId === id ? { ...l, parentId: null } : l)),
+        };
+        rendererRef.current?.pruneUnusedResources(next);
+        return next;
+      });
       setSelectedId((cur) => (cur === id ? null : cur));
     },
     [commitScene]
@@ -1195,22 +1227,24 @@ export const App: React.FC = () => {
         },
         (pct) => setExportProgress(pct),
         `${curScene.name.toLowerCase().replace(/\s+/g, '-') || 'liquid-studio'}.mp4`,
-        audioRef.current.getAudioBuffer()
+        audioRef.current.getAudioBuffer(),
+        (msg) => showNotice('warn', msg, 9000)
       );
     } catch (err) {
-      alert(`Ошибка экспорта MP4: ${err instanceof Error ? err.message : String(err)}`);
+      showNotice('error', `Ошибка экспорта MP4: ${err instanceof Error ? err.message : String(err)}`, 10000);
     } finally {
       setIsExportingVideo(false);
       setExportProgress(0);
       if (wasPlaying) setIsPlaying(true);
     }
-  }, [isExportingVideo]);
+  }, [isExportingVideo, showNotice]);
 
   const handleLoadPreset = useCallback(
     (presetId: string) => {
       const preset = SCENE_PRESETS.find((p) => p.id === presetId);
       if (!preset) return;
       const next = normalizeScene(preset.create());
+      rendererRef.current?.resetSceneResources(next);
       previewPhysRef.current = {};
       rangeEndRef.current = null;
       commitScene(() => next);
@@ -1509,7 +1543,10 @@ export const App: React.FC = () => {
         showOutOfBounds={settings.showOutOfBounds}
         canvasRef={canvasRef}
         onSelect={setSelectedId}
-        onStartEdit={() => setIsPlaying(false)}
+        onStartEdit={() => {
+          setIsPlaying(false);
+          pushHistorySnapshot();
+        }}
         onUpdateLayerTransform={(id, patch) => updateLayer(id, patch, false)}
         onUpdateCustomPoints={handleUpdateCustomPoints}
         onSwitchPage={handleSwitchPage}
@@ -1575,7 +1612,82 @@ export const App: React.FC = () => {
         onUpdateKeyframe={handleUpdateKeyframe}
         onDeleteKeyframe={handleDeleteKeyframe}
         onAddQuickKeyframe={handleAddQuickKeyframe}
+        onStartEdit={() => {
+          setIsPlaying(false);
+          pushHistorySnapshot();
+        }}
       />
+
+      {gpuInfo?.isSoftware && !dismissedSwWarn && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 52,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 65,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '7px 12px',
+            borderRadius: 7,
+            background: 'rgba(120, 53, 15, 0.94)',
+            border: '1px solid #f59e0b',
+            color: '#fef3c7',
+            fontSize: 11.5,
+            boxShadow: '0 8px 28px rgba(0,0,0,0.45)',
+            maxWidth: '90vw',
+          }}
+        >
+          <span>
+            ⚠️ Обнаружен программный WebGL-рендер ({gpuInfo.renderer}) — возможны лаги. Включите аппаратное ускорение GPU или понизьте качество превью в ⚙ Настройках.
+          </span>
+          <button
+            className="btn btn-sm"
+            style={{ background: 'rgba(0,0,0,0.28)', borderColor: 'rgba(254,243,199,0.35)', color: '#fef3c7' }}
+            onClick={() => setDismissedSwWarn(true)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          style={{
+            position: 'fixed',
+            top: gpuInfo?.isSoftware && !dismissedSwWarn ? 94 : 52,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            zIndex: 70,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 14px',
+            borderRadius: 7,
+            background:
+              notice.kind === 'error'
+                ? 'rgba(127, 29, 29, 0.96)'
+                : notice.kind === 'warn'
+                  ? 'rgba(120, 53, 15, 0.96)'
+                  : 'rgba(30, 58, 138, 0.96)',
+            border: `1px solid ${notice.kind === 'error' ? '#ef4444' : notice.kind === 'warn' ? '#f59e0b' : '#3b82f6'}`,
+            color: '#f8fafc',
+            fontSize: 12,
+            boxShadow: '0 10px 32px rgba(0,0,0,0.5)',
+            maxWidth: '88vw',
+          }}
+        >
+          <span>{notice.text}</span>
+          <button
+            className="btn btn-sm"
+            style={{ background: 'rgba(0,0,0,0.25)', borderColor: 'rgba(255,255,255,0.25)', color: '#fff' }}
+            onClick={() => setNotice(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {showExportModal && (
         <ExportModal
@@ -1588,6 +1700,7 @@ export const App: React.FC = () => {
       {showSettingsModal && (
         <SettingsModal
           settings={settings}
+          gpuInfo={gpuInfo}
           onUpdateSettings={handleUpdateSettings}
           onResetProject={handleResetProject}
           onClose={() => setShowSettingsModal(false)}

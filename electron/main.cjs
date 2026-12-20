@@ -107,7 +107,7 @@ function createMainWindow() {
   if (IS_SMOKE_TEST) {
     const errors = [];
     win.webContents.on('console-message', (event) => {
-      if (event.level >= 2) errors.push(event.message);
+      if (event.level === 'error') errors.push(event.message);
     });
     win.webContents.on('render-process-gone', (_e, details) => {
       console.error('RENDER_CRASH', JSON.stringify(details));
